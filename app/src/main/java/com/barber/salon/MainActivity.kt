@@ -50,11 +50,28 @@ import com.barber.salon.presentation.owner.pending.PendingRequestsScreen
 import com.barber.salon.presentation.owner.settings.SettingsScreen
 import com.barber.salon.presentation.owner.today.TodayScheduleScreen
 import com.google.firebase.FirebaseApp
+import com.google.firebase.FirebaseOptions
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        FirebaseApp.initializeApp(this)
+
+        // تهيئة Firebase ببيانات المشروع برمجياً لتجنب الانهيار لعدم وجود google-services.json
+        try {
+            if (FirebaseApp.getApps(this).isEmpty()) {
+                val options = FirebaseOptions.Builder()
+                    .setApplicationId("1:459031604004:android:barber")
+                    .setApiKey("AIzaSyBfB9l7OvDVNb4b8BUwRWCJh6ILs4yLJBw")
+                    .setProjectId("barber-salon-6785d")
+                    .setStorageBucket("barber-salon-6785d.firebasestorage.app")
+                    .setGcmSenderId("459031604004")
+                    .build()
+                FirebaseApp.initializeApp(this, options)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+
         val firestoreService = FirestoreService()
         setContent {
             BarberSalonTheme {

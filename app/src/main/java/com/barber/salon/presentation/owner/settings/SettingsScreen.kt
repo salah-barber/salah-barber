@@ -65,7 +65,7 @@ private val ALL_TIME_SLOTS = listOf(
 @Composable
 fun SettingsScreen(
     state: BookingUiState = BookingUiState(),
-    onToggleDayClosure: (date: String, isClosed: Boolean) -> Unit = { _, _ -> },
+    onToggleDayClosure: (date: String) -> Unit = {},
     onBlockSlot: (date: String, slot: String) -> Unit = { _, _ -> },
     onClearMessages: () -> Unit = {},
     modifier: Modifier = Modifier
@@ -78,13 +78,13 @@ fun SettingsScreen(
     var selectedSlot by remember { mutableStateOf(ALL_TIME_SLOTS.first()) }
     var slotDropdownExpanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(state.userMessage, state.errorMessage) {
-        state.userMessage?.let { message ->
-            snackbarHostState.showSnackbar(message)
+    LaunchedEffect(state.message, state.error) {
+        state.message?.let { msg ->
+            snackbarHostState.showSnackbar(msg)
             onClearMessages()
         }
-        state.errorMessage?.let { error ->
-            snackbarHostState.showSnackbar(error)
+        state.error?.let { err ->
+            snackbarHostState.showSnackbar(err)
             onClearMessages()
         }
     }
@@ -258,7 +258,7 @@ fun SettingsScreen(
                         onClick = {
                             onBlockSlot(selectedDate, selectedSlot)
                             scope.launch {
-                                snackbarHostState.showSnackbar("تم إرسال طلب حظر موعد $selectedSlot بتاريخ $selectedDate")
+                                snackbarHostState.showSnackbar("تم حظر موعد $selectedSlot بتاريخ $selectedDate بنجاح")
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -297,16 +297,16 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "سيتم حظر كافة مواعيد تاريخ $selectedDate الـ 24 لمنع الحجز عبر الموقع.",
+                        text = "سيؤدي هذا الإجراء إلى حظر كافة المواعيد الـ 24 لتاريخ $selectedDate حتى لا يتمكن أي زبون من الحجز.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Button(
                         onClick = {
-                            onToggleDayClosure(selectedDate, true)
+                            onToggleDayClosure(selectedDate)
                             scope.launch {
-                                snackbarHostState.showSnackbar("تم حظر جميع مواعيد تاريخ $selectedDate")
+                                snackbarHostState.showSnackbar("تم حظر جميع مواعيد تاريخ $selectedDate بنجاح")
                             }
                         },
                         colors = ButtonDefaults.buttonColors(

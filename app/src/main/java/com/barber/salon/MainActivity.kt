@@ -42,9 +42,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.barber.salon.data.local.BookingDatabase
 import com.barber.salon.data.remote.FirestoreService
-import com.barber.salon.data.repository.BookingRepositoryImpl
 import com.barber.salon.presentation.booking.BookingViewModel
 import com.barber.salon.presentation.booking.BookingViewModelFactory
 import com.barber.salon.presentation.owner.detail.AppointmentDetailScreen
@@ -57,17 +55,9 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Initialize Firebase
         FirebaseApp.initializeApp(this)
 
-        // Initialize Room Database, Firestore & Repository
-        val database = BookingDatabase.getInstance(applicationContext)
         val firestoreService = FirestoreService()
-        val repository = BookingRepositoryImpl(
-            appointmentDao = database.appointmentDao(),
-            salonSettingsDao = database.salonSettingsDao(),
-            firestoreService = firestoreService
-        )
 
         setContent {
             BarberSalonTheme {
@@ -76,7 +66,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val bookingViewModel: BookingViewModel = viewModel(
-                        factory = BookingViewModelFactory(repository)
+                        factory = BookingViewModelFactory(firestoreService)
                     )
                     SalonAppNavigation(viewModel = bookingViewModel)
                 }
@@ -116,7 +106,6 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
 
-    // Alert sound & vibration when a new pending booking arrives from the web
     val previousPendingCount = remember { mutableIntStateOf(uiState.pendingRequests.size) }
 
     LaunchedEffect(uiState.pendingRequests.size) {
@@ -265,23 +254,31 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
                 arguments = listOf(navArgument("appointmentId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val appointmentId = backStackEntry.arguments?.getString("appointmentId")
-                val appointment = (uiState.appointmentsForSelectedDate + uiState.pendingRequests)
-                    .find { it.id == appointmentId }
+                val appointment = uiState.appointments.find { it.id == appointmentId }
 
                 AppointmentDetailScreen(
                     appointment = appointment,
                     onBackClick = { navController.popBackStack() },
-                    onConfirmClick = { appt ->
-                        viewModel.confirmAppointment(appt)
-                        navController.popBackStack()
+                    onConfirmClick = {
+                        val appt = appointment
+                        if (appt != null) {
+                            viewModel.confirmAppointment(appt)
+                            navController.popBackStack()
+                        }
                     },
-                    onRejectClick = { appt ->
-                        viewModel.rejectAppointment(appt)
-                        navController.popBackStack()
+                    onRejectClick = {
+                        val appt = appointment
+                        if (appt != null) {
+                            viewModel.rejectAppointment(appt)
+                            navController.popBackStack()
+                        }
                     },
-                    onCancelClick = { appt ->
-                        viewModel.cancelAppointment(appt)
-                        navController.popBackStack()
+                    onCancelClick = {
+                        val appt = appointment
+                        if (appt != null) {
+                            viewModel.cancelAppointment(appt)
+                            navController.popBackStack()
+                        }
                     }
                 )
             }

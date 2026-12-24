@@ -12,123 +12,111 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 class BookingViewModel(
-    private val firestoreService: FirestoreService
+    private val firestoreService: FirestoreService = FirestoreService()
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(BookingUiState())
     val uiState: StateFlow<BookingUiState> = _uiState.asStateFlow()
 
+    private val allTimeSlots = listOf(
+        "10:00", "10:30", "11:00", "11:30",
+        "12:00", "12:30", "13:00", "13:30",
+        "14:00", "14:30", "15:00", "15:30",
+        "16:00", "16:30", "17:00", "17:30",
+        "18:00", "18:30", "19:00", "19:30",
+        "20:00", "20:30", "21:00", "21:30"
+    )
+
     init {
-        observeAppointments()
+        loadAppointments()
     }
 
-    private fun observeAppointments() {
+    fun loadAppointments() {
         viewModelScope.launch {
-            firestoreService.observeAppointments().collect { appointments ->
-                val sorted = appointments.sortedWith(
-                    compareBy<Appointment> { it.date }.thenBy { it.timeSlot }
-                )
-                _uiState.update { current ->
-                    val selected = current.selectedDate
-                    current.copy(
-                        appointments = sorted,
-                        pendingRequests = sorted.filter {
-                            it.status == AppointmentStatus.PENDING
-                        },
-                        appointmentsForSelectedDate = sorted
-                            .filter {
-                                it.date == selected &&
-                                    it.status != AppointmentStatus.REJECTED &&
-                                    it.status != AppointmentStatus.CANCELLED
-                            }
-                            .sortedBy { it.timeSlot },
-                        isLoading = false
+            _uiState.update { it.copy(isLoading = true) }
+            try {
+                firestoreService.observeAppointments().collect { appointments ->
+                    _uiState.update {
+                        it.copy(
+                            appointments = appointments,
+                            isLoading = false,
+                            errorMessage = null
+                        )
+                    }
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.message ?: "فشل في تحميل المواعيد"
                     )
                 }
             }
         }
     }
 
-    fun selectDate(date: String) {
-        _uiState.update { current ->
-            current.copy(
-                selectedDate = date,
-                appointmentsForSelectedDate = current.appointments
-                    .filter {
-                        it.date == date &&
-                            it.status != AppointmentStatus.REJECTED &&
-                            it.status != AppointmentStatus.CANCELLED
-                    }
-                    .sortedBy { it.timeSlot }
-            )
-        }
-    }
-
-    fun confirmAppointment(appointment: Appointment) {
-        updateStatus(appointment, AppointmentStatus.CONFIRMED, "تم تأكيد موعد ${appointment.clientName}")
-    }
-
-    fun rejectAppointment(appointment: Appointment) {
-        updateStatus(appointment, AppointmentStatus.REJECTED, "تم رفض طلب ${appointment.clientName} وتم تحرير الوقت")
-    }
-
-    fun cancelAppointment(appointment: Appointment) {
-        updateStatus(appointment, AppointmentStatus.CANCELLED, "تم إلغاء موعد ${appointment.clientName} وتم تحرير الوقت")
-    }
-
-    private fun updateStatus(
-        appointment: Appointment,
-        status: AppointmentStatus,
-        successMessage: String
-    ) {
+    fun confirmAppointment(appointmentId: String) {
         viewModelScope.launch {
-            val result = firestoreService.updateAppointmentStatus(appointment.id, status)
-            _uiState.update {
-                it.copy(
-                    message = if (result.isSuccess) {
-                        successMessage
-                    } else {
-                        "حدث خطأ: ${result.exceptionOrNull()?.message ?: "غير معروف"}"
-                    }
-                )
+            try {
+                firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CONFIRMED)
+                _uiState.update { it.copy(userMessage = "تم تأكيد الحجز بنجاح") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message) }
             }
         }
     }
 
-    fun toggleDayClosure(date: String) {
-        _uiState.update { current ->
-            val wasClosed = date in current.closedDays
-            val newSet = if (wasClosed) current.closedDays - date else current.closedDays + date
-            current.copy(
-                closedDays = newSet,
-                message = if (wasClosed) "تم فتح يوم $date" else "تم إغلاق يوم $date"
-            )
+    fun rejectAppointment(appointmentId: String) {
+        viewModelScope.launch {
+            try {
+                firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.REJECTED)
+                _uiState.update { it.copy(userMessage = "تم رفض الحجز") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message) }
+            }
         }
     }
 
-    fun toggleBlockSlot(date: String, timeSlot: String) {
-        val alreadyBlocked = _uiState.value.appointments.any {
-            it.date == date && it.timeSlot == timeSlot && it.status == AppointmentStatus.BLOCKED
-        }
-        if (alreadyBlocked) {
-            _uiState.update { it.copy(message = "هذا الوقت محجوب مسبقاً") }
-            return
-        }
+    fun cancelAppointment(appointmentId: String) {
         viewModelScope.launch {
-            val result = firestoreService.blockSlot(date, timeSlot)
-            _uiState.update {
-                it.copy(
-                    message = if (result.isSuccess) {
-                        "تم حجب الوقت $timeSlot في $date"
-                    } else {
-                        "حدث خطأ في الحجب: ${result.exceptionOrNull()?.message ?: "غير معروف"}"
+            try {
+                firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CANCELLED)
+                _uiState.update { it.copy(userMessage = "تم إلغاء الحجز") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message) }
+            }
+        }
+    }
+
+    fun blockSlot(date: String, slot: String) {
+        viewModelScope.launch {
+            try {
+                firestoreService.blockSlot(date, slot)
+                _uiState.update { it.copy(userMessage = "تم حظر الموعد $slot بنجاح") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message) }
+            }
+        }
+    }
+
+    fun toggleDayClosure(date: String, isClosed: Boolean) {
+        viewModelScope.launch {
+            try {
+                if (isClosed) {
+                    allTimeSlots.forEach { slot ->
+                        firestoreService.blockSlot(date, slot)
                     }
-                )
+                    _uiState.update { it.copy(userMessage = "تم إغلاق يوم $date وحظر كافة المواعيد") }
+                } else {
+                    _uiState.update { it.copy(userMessage = "تم فتح يوم $date") }
+                }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(errorMessage = e.message ?: "فشل في تحديث إغلاق اليوم") }
             }
         }
     }
 
     fun clearMessages() {
-        _uiState.update { it.copy(message = null) }
+        _uiState.update { it.copy(userMessage = null, errorMessage = null) }
     }
 }

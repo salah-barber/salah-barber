@@ -36,6 +36,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +47,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.barber.salon.presentation.booking.BookingUiState
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -62,7 +64,10 @@ private val ALL_TIME_SLOTS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    onBlockSlot: (date: String, slot: String) -> Unit,
+    state: BookingUiState = BookingUiState(),
+    onToggleDayClosure: (date: String, isClosed: Boolean) -> Unit = { _, _ -> },
+    onBlockSlot: (date: String, slot: String) -> Unit = { _, _ -> },
+    onClearMessages: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val scope = rememberCoroutineScope()
@@ -72,6 +77,17 @@ fun SettingsScreen(
     var selectedDate by remember { mutableStateOf(LocalDate.now().format(dateFormatter)) }
     var selectedSlot by remember { mutableStateOf(ALL_TIME_SLOTS.first()) }
     var slotDropdownExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(state.userMessage, state.errorMessage) {
+        state.userMessage?.let { message ->
+            snackbarHostState.showSnackbar(message)
+            onClearMessages()
+        }
+        state.errorMessage?.let { error ->
+            snackbarHostState.showSnackbar(error)
+            onClearMessages()
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -152,7 +168,6 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    // اختيار التاريخ السريع
                     Text(
                         text = "اختر اليوم:",
                         style = MaterialTheme.typography.labelMedium
@@ -208,7 +223,6 @@ fun SettingsScreen(
                         singleLine = true
                     )
 
-                    // اختيار وقت الموعد
                     ExposedDropdownMenuBox(
                         expanded = slotDropdownExpanded,
                         onExpandedChange = { slotDropdownExpanded = !slotDropdownExpanded },
@@ -244,7 +258,7 @@ fun SettingsScreen(
                         onClick = {
                             onBlockSlot(selectedDate, selectedSlot)
                             scope.launch {
-                                snackbarHostState.showSnackbar("تم حظر موعد $selectedSlot بتاريخ $selectedDate بنجاح")
+                                snackbarHostState.showSnackbar("تم إرسال طلب حظر موعد $selectedSlot بتاريخ $selectedDate")
                             }
                         },
                         modifier = Modifier.fillMaxWidth()
@@ -283,18 +297,16 @@ fun SettingsScreen(
                         )
                     }
                     Text(
-                        text = "سيؤدي هذا الإجراء إلى حظر كافة المواعيد الـ 24 لتاريخ $selectedDate حتى لا يتمكن أي زبون من الحجز.",
+                        text = "سيتم حظر كافة مواعيد تاريخ $selectedDate الـ 24 لمنع الحجز عبر الموقع.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
                     Button(
                         onClick = {
-                            ALL_TIME_SLOTS.forEach { slot ->
-                                onBlockSlot(selectedDate, slot)
-                            }
+                            onToggleDayClosure(selectedDate, true)
                             scope.launch {
-                                snackbarHostState.showSnackbar("تم حظر جميع أوقات تاريخ $selectedDate بنجاح")
+                                snackbarHostState.showSnackbar("تم حظر جميع مواعيد تاريخ $selectedDate")
                             }
                         },
                         colors = ButtonDefaults.buttonColors(

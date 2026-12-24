@@ -40,7 +40,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +47,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.barber.salon.presentation.booking.BookingUiState
-import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 
@@ -64,13 +62,12 @@ private val ALL_TIME_SLOTS = listOf(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
-    state: BookingUiState = BookingUiState(),
-    onToggleDayClosure: (date: String) -> Unit = {},
-    onBlockSlot: (date: String, slot: String) -> Unit = { _, _ -> },
-    onClearMessages: () -> Unit = {},
+    state: BookingUiState,
+    onToggleDayClosure: (String) -> Unit,
+    onBlockSlot: (String, String) -> Unit,
+    onClearMessages: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
 
@@ -101,7 +98,6 @@ fun SettingsScreen(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            // كرت معلومات المحل
             ElevatedCard(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.elevatedCardColors(
@@ -128,9 +124,7 @@ fun SettingsScreen(
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.Schedule,
                             contentDescription = null,
@@ -147,10 +141,7 @@ fun SettingsScreen(
                 }
             }
 
-            // قسم حظر موعد محدد
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -168,10 +159,6 @@ fun SettingsScreen(
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
 
-                    Text(
-                        text = "اختر اليوم:",
-                        style = MaterialTheme.typography.labelMedium
-                    )
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -255,12 +242,7 @@ fun SettingsScreen(
                     }
 
                     Button(
-                        onClick = {
-                            onBlockSlot(selectedDate, selectedSlot)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("تم حظر موعد $selectedSlot بتاريخ $selectedDate بنجاح")
-                            }
-                        },
+                        onClick = { onBlockSlot(selectedDate, selectedSlot) },
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(imageVector = Icons.Default.Block, contentDescription = null)
@@ -270,19 +252,14 @@ fun SettingsScreen(
                 }
             }
 
-            // قسم إغلاق يوم كامل (عطلة)
-            Card(
-                modifier = Modifier.fillMaxWidth()
-            ) {
+            Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         Icon(
                             imageVector = Icons.Default.EventBusy,
                             contentDescription = null,
@@ -303,25 +280,17 @@ fun SettingsScreen(
                     )
 
                     Button(
-                        onClick = {
-                            onToggleDayClosure(selectedDate)
-                            scope.launch {
-                                snackbarHostState.showSnackbar("تم حظر جميع مواعيد تاريخ $selectedDate بنجاح")
-                            }
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = MaterialTheme.colorScheme.error
-                        ),
+                        onClick = { onToggleDayClosure(selectedDate) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Icon(imageVector = Icons.Default.EventBusy, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("حظر جميع مواعيد هذا اليوم")
+                        Text("تبديل حالة إغلاق هذا اليوم")
                     }
                 }
             }
 
-            // ملاحظة تأكيدية
             Row(
                 modifier = Modifier
                     .fillMaxWidth()

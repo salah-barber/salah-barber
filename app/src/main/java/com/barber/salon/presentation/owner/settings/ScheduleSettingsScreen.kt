@@ -1,5 +1,6 @@
 package com.barber.salon.presentation.owner.settings
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -8,28 +9,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Business
+import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -42,40 +42,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
-import com.barber.salon.presentation.owner.OwnerScheduleUiState
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import androidx.compose.ui.unit.sp
+import com.barber.salon.presentation.booking.BookingUiState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ScheduleSettingsScreen(
-    state: OwnerScheduleUiState,
-    onToggleDayClosure: (LocalDate, Boolean) -> Unit,
-    onBlockSlot: (LocalDate, String, String) -> Unit,
-    onClearMessages: () -> Unit,
-    modifier: Modifier = Modifier
+fun SettingsScreen(
+    state: BookingUiState,
+    onToggleDayClosure: (String) -> Unit,
+    onBlockSlot: (String, String) -> Unit,
+    onClearMessages: () -> Unit
 ) {
     val snackbarHostState = remember { SnackbarHostState() }
-    val clipboardManager = LocalClipboardManager.current
-    var slotToBlock by remember { mutableStateOf("") }
-    var blockReason by remember { mutableStateOf("") }
-    val todayFormatted = remember { LocalDate.now().format(DateTimeFormatter.ISO_LOCAL_DATE) }
-    val isTodayClosed = remember(state.salonSettings.holidays) {
-        state.salonSettings.holidays.contains(todayFormatted)
-    }
+    var selectedSlotToBlock by remember { mutableStateOf("10:00") }
 
-    LaunchedEffect(state.errorMessage, state.userMessage) {
-        state.errorMessage?.let {
-            snackbarHostState.showSnackbar(it)
-            onClearMessages()
-        }
-        state.userMessage?.let {
+    val allTimeSlots = listOf(
+        "10:00", "10:30", "11:00", "11:30",
+        "12:00", "12:30", "13:00", "13:30",
+        "14:00", "14:30", "15:00", "15:30",
+        "16:00", "16:30", "17:00", "17:30",
+        "18:00", "18:30", "19:00", "19:30",
+        "20:00", "20:30", "21:00", "21:30"
+    )
+
+    val isClosed = state.selectedDate in state.closedDays
+
+    LaunchedEffect(state.message) {
+        state.message?.let {
             snackbarHostState.showSnackbar(it)
             onClearMessages()
         }
@@ -83,14 +81,19 @@ fun ScheduleSettingsScreen(
 
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
         Scaffold(
-            modifier = modifier.fillMaxSize(),
-            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            snackbarHost = { SnackbarHost(snackbarHostState) },
             topBar = {
                 TopAppBar(
-                    title = { Text("أوقات العمل والإجازات", fontWeight = FontWeight.Bold) },
+                    title = {
+                        Text(
+                            text = "إعدادات الصالون والحجب",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 18.sp
+                        )
+                    },
                     colors = TopAppBarDefaults.topAppBarColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        titleContentColor = MaterialTheme.colorScheme.onSurface
                     )
                 )
             }
@@ -99,130 +102,161 @@ fun ScheduleSettingsScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues)
-                    .padding(16.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .background(MaterialTheme.colorScheme.background)
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                // بطاقة مواعيد العمل الافتراضية
+                // بطاقة بيانات الصالون
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("مواعيد العمل الرسمية", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = Icons.Default.Business,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(24.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "محل صلاح العبدالله للحلاقة",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 16.sp,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                         Spacer(modifier = Modifier.height(10.dp))
-                        Text("• ساعات العمل الافتراضية: من ${state.salonSettings.openTime} صباحاً إلى ${state.salonSettings.closeTime} مساءً")
-                        Text("• مدة كل موعد: ${state.salonSettings.slotDurationMinutes} دقيقة")
-                        Text("• آخر موعد يبدأ عند الساعة: 09:30 مساءً")
+                        Text(
+                            text = "أوقات الدوام: من 10:00 صباحاً إلى 10:00 مساءً",
+                            fontSize = 14.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Text(
+                            text = "فترة كل حجز: 30 دقيقة ثابتة",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
                     }
                 }
 
-                // بطاقة إغلاق اليوم / إجازة
+                // بطاقة إغلاق أو فتح اليوم المحدد
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
-                        Row(
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Lock,
+                                contentDescription = null,
+                                tint = if (isClosed) Color(0xFFEF5350) else Color(0xFF66BB6A),
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "حالة دوام يوم (${state.selectedDate})",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(10.dp))
+                        Text(
+                            text = if (isClosed) "هذا اليوم مغلق بالكامل أمام حجوزات الزبائن." else "هذا اليوم متاح لاستقبال الحجوزات من الموقع.",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(modifier = Modifier.height(12.dp))
+                        Button(
+                            onClick = { onToggleDayClosure(state.selectedDate) },
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = if (isClosed) Color(0xFF059669) else Color(0xFFDC2626)
+                            ),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Icon(Icons.Default.CalendarToday, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text("إغلاق اليوم ($todayFormatted)", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                    Text("جعل اليوم إجازة ومنع الحجوزات", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.outline)
-                                }
-                            }
-                            Switch(
-                                checked = isTodayClosed,
-                                onCheckedChange = { onToggleDayClosure(LocalDate.now(), it) }
+                            Text(
+                                text = if (isClosed) "إلغاء الإغلاق وفتح اليوم للزبائن" else "إغلاق هذا اليوم بالكامل (عطلة/إجازة)",
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 }
 
-                // بطاقة حجب موعد محدد
+                // بطاقة حجب موعد/وقت محدد يدوياً
                 Card(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
+                    shape = RoundedCornerShape(14.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Column(modifier = Modifier.padding(16.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Icon(Icons.Default.Block, contentDescription = null, tint = MaterialTheme.colorScheme.error)
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text("حجب موعد محدد لليوم", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Icon(
+                                imageVector = Icons.Default.Block,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = "حجب وقت محدد يدوياً",
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 15.sp
+                            )
                         }
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedTextField(
-                            value = slotToBlock,
-                            onValueChange = { slotToBlock = it },
-                            label = { Text("الوقت (مثال: 14:00)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
-                        )
                         Spacer(modifier = Modifier.height(8.dp))
-                        OutlinedTextField(
-                            value = blockReason,
-                            onValueChange = { blockReason = it },
-                            label = { Text("سبب الحجب (اختياري)") },
-                            modifier = Modifier.fillMaxWidth(),
-                            singleLine = true
+                        Text(
+                            text = "لحجب نصف ساعة معينة ومنع الزبائن من حجزها في يوم (${state.selectedDate}):",
+                            fontSize = 13.sp,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = {
-                                if (slotToBlock.isNotBlank()) {
-                                    onBlockSlot(LocalDate.now(), slotToBlock, blockReason)
-                                    slotToBlock = ""
-                                    blockReason = ""
+
+                        // شبكة الأوقات للاختيار منها
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            val rows = allTimeSlots.chunked(4)
+                            rows.forEach { rowSlots ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    rowSlots.forEach { slot ->
+                                        val isSelected = slot == selectedSlotToBlock
+                                        OutlinedButton(
+                                            onClick = { selectedSlotToBlock = slot },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(8.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                containerColor = if (isSelected) MaterialTheme.colorScheme.primary else Color.Transparent,
+                                                contentColor = if (isSelected) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                            )
+                                        ) {
+                                            Text(text = slot, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                                        }
+                                    }
                                 }
-                            },
-                            enabled = slotToBlock.isNotBlank() && !state.isSaving,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            if (state.isSaving) {
-                                CircularProgressIndicator(color = MaterialTheme.colorScheme.onPrimary)
-                            } else {
-                                Text("حجب هذا الموعد")
                             }
                         }
-                    }
-                }
 
-                // بطاقة رابط الحجز العام
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f))
-                ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
-                        Text("رابط صفحة حجز الزبائن", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                        Spacer(modifier = Modifier.height(6.dp))
-                        Text(
-                            text = state.salonSettings.bookingWebUrl,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        OutlinedButton(
-                            onClick = {
-                                clipboardManager.setText(AnnotatedString(state.salonSettings.bookingWebUrl))
-                            },
-                            modifier = Modifier.fillMaxWidth()
+                        Spacer(modifier = Modifier.height(14.dp))
+
+                        Button(
+                            onClick = { onBlockSlot(state.selectedDate, selectedSlotToBlock) },
+                            modifier = Modifier.fillMaxWidth(),
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            shape = RoundedCornerShape(10.dp)
                         ) {
-                            Icon(Icons.Default.ContentCopy, contentDescription = null)
+                            Icon(imageVector = Icons.Default.Schedule, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimary)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("نسخ الرابط")
+                            Text(
+                                text = "حجب وقت $selectedSlotToBlock في الموقع فوراً",
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onPrimary
+                            )
                         }
                     }
                 }

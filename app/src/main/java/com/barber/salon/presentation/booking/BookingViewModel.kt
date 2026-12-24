@@ -10,7 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
 
 class BookingViewModel(
     private val firestoreService: FirestoreService = FirestoreService()
@@ -56,17 +55,8 @@ class BookingViewModel(
         }
     }
 
-    fun selectDate(date: LocalDate) {
+    fun selectDate(date: String) {
         _uiState.update { it.copy(selectedDate = date) }
-    }
-
-    fun selectDate(dateString: String) {
-        try {
-            val parsed = LocalDate.parse(dateString)
-            _uiState.update { it.copy(selectedDate = parsed) }
-        } catch (_: Exception) {
-            // الاحتفاظ بالتاريخ الحالي في حال تعذر التحويل
-        }
     }
 
     fun confirmAppointment(appointment: Appointment) {
@@ -107,7 +97,18 @@ class BookingViewModel(
         viewModelScope.launch {
             try {
                 firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CANCELLED)
-                _uiState.update { it.copy(message = "تم إلغاء الحجز") }
+                _uiState.update { it.copy(message = "تم إلغاء الحجز وتفريغ الموعد") }
+            } catch (e: Exception) {
+                _uiState.update { it.copy(error = e.message) }
+            }
+        }
+    }
+
+    fun toggleBlockSlot(date: String, timeSlot: String) {
+        viewModelScope.launch {
+            try {
+                firestoreService.blockSlot(date, timeSlot)
+                _uiState.update { it.copy(message = "تم حظر الموعد $timeSlot بنجاح") }
             } catch (e: Exception) {
                 _uiState.update { it.copy(error = e.message) }
             }
@@ -115,28 +116,21 @@ class BookingViewModel(
     }
 
     fun blockSlot(date: String, slot: String) {
-        viewModelScope.launch {
-            try {
-                firestoreService.blockSlot(date, slot)
-                _uiState.update { it.copy(message = "تم حظر الموعد $slot بنجاح") }
-            } catch (e: Exception) {
-                _uiState.update { it.copy(error = e.message) }
-            }
-        }
-    }
-
-    fun toggleBlockSlot(date: String, slot: String) {
-        blockSlot(date, slot)
+        toggleBlockSlot(date, slot)
     }
 
     fun toggleDayClosure(date: String) {
-        toggleDayClosure(date, true)
-    }
-
-    fun toggleDayClosure(date: String, isClosed: Boolean) {
         viewModelScope.launch {
             try {
-                if (isClosed) {
+                val isCurrentlyClosed = _uiState.value.closedDays.contains(date)
+                val newClosedDays = if (isCurrentlyClosed) {
+                    _uiState.value.closedDays - date
+                } else {
+                    _uiState.value.closedDays + date
+                }
+                _uiState.update { it.copy(closedDays = newClosedDays) }
+
+                if (!isCurrentlyClosed) {
                     allTimeSlots.forEach { slot ->
                         firestoreService.blockSlot(date, slot)
                     }

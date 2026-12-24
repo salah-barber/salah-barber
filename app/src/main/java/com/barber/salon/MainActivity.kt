@@ -54,11 +54,8 @@ import com.google.firebase.FirebaseApp
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         FirebaseApp.initializeApp(this)
-
         val firestoreService = FirestoreService()
-
         setContent {
             BarberSalonTheme {
                 Surface(
@@ -93,7 +90,6 @@ fun BarberSalonTheme(content: @Composable () -> Unit) {
         error = Color(0xFFCF6679),
         onError = Color(0xFF121212)
     )
-
     MaterialTheme(
         colorScheme = darkColors,
         content = content
@@ -105,7 +101,6 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
     val navController = rememberNavController()
     val uiState by viewModel.uiState.collectAsState()
     val context = LocalContext.current
-
     val previousPendingCount = remember { mutableIntStateOf(uiState.pendingRequests.size) }
 
     LaunchedEffect(uiState.pendingRequests.size) {
@@ -118,7 +113,6 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
             } catch (e: Exception) {
                 e.printStackTrace()
             }
-
             try {
                 val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                     val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -127,7 +121,6 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
                     @Suppress("DEPRECATION")
                     context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
                 }
-
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
                 } else {
@@ -224,7 +217,7 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
                             type = "text/plain"
                             putExtra(
                                 Intent.EXTRA_TEXT,
-                                "احجز موعدك الآن لدى محل صلاح العبدالله للحلاقة عبر الرابط التالي:\nhttps://lorenzogallo1978-rgb.github.io/-barber-salon/"
+                                "احجز موعدك الآن لدى محل صلاح العبدالله للحلاقة عبر الرابط التالي:\nhttps://salah-barber.github.io/salah-barber/"
                             )
                         }
                         context.startActivity(Intent.createChooser(shareIntent, "مشاركة رابط الحجز"))
@@ -232,7 +225,6 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
                     onClearMessages = { viewModel.clearMessages() }
                 )
             }
-
             composable("pending") {
                 PendingRequestsScreen(
                     state = uiState,
@@ -248,14 +240,12 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
                     onClearMessages = { viewModel.clearMessages() }
                 )
             }
-
             composable(
                 route = "detail/{appointmentId}",
                 arguments = listOf(navArgument("appointmentId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val appointmentId = backStackEntry.arguments?.getString("appointmentId")
                 val appointment = uiState.appointments.find { it.id == appointmentId }
-
                 AppointmentDetailScreen(
                     appointment = appointment,
                     onBackClick = { navController.popBackStack() },
@@ -282,7 +272,6 @@ fun SalonAppNavigation(viewModel: BookingViewModel) {
                     }
                 )
             }
-
             composable("settings") {
                 SettingsScreen(
                     state = uiState,

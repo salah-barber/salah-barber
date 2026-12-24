@@ -10,18 +10,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
-
-data class BookingUiState(
-    val appointments: List<Appointment> = emptyList(),
-    val selectedDate: String = LocalDate.now().format(DateTimeFormatter.ofPattern("yyyy-MM-dd")),
-    val pendingRequests: List<Appointment> = emptyList(),
-    val appointmentsForSelectedDate: List<Appointment> = emptyList(),
-    val isLoading: Boolean = true,
-    val message: String? = null,
-    val closedDays: Set<String> = emptySet()
-)
 
 class BookingViewModel(
     private val firestoreService: FirestoreService

@@ -1,9 +1,7 @@
 package com.barber.salon.presentation.owner.settings
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,7 +26,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -42,6 +39,7 @@ import com.barber.salon.domain.model.AppointmentStatus
 import com.barber.salon.presentation.booking.BookingUiState
 import java.text.SimpleDateFormat
 import java.util.Calendar
+import java.util.Date
 import java.util.Locale
 
 @Composable
@@ -131,7 +129,7 @@ fun SettingsScreen(
                 IconButton(onClick = {
                     val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
                     val cal = Calendar.getInstance().apply {
-                        time = sdf.parse(state.selectedDate) ?: java.util.Date()
+                        time = sdf.parse(state.selectedDate) ?: Date()
                         add(Calendar.DAY_OF_YEAR, -1)
                     }
                     onSelectDate(sdf.format(cal.time))
@@ -149,7 +147,7 @@ fun SettingsScreen(
                 IconButton(onClick = {
                     val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
                     val cal = Calendar.getInstance().apply {
-                        time = sdf.parse(state.selectedDate) ?: java.util.Date()
+                        time = sdf.parse(state.selectedDate) ?: Date()
                         add(Calendar.DAY_OF_YEAR, 1)
                     }
                     onSelectDate(sdf.format(cal.time))
@@ -262,7 +260,7 @@ fun SettingsScreen(
 
                         Text(
                             text = when {
-                                isBookedByClient -> "محجوز (${appt.clientName})"
+                                isBookedByClient -> "محجوز (${appt?.clientName ?: ""})"
                                 isBlocked -> "معطّل يدوياً"
                                 else -> "متاح للحجز"
                             },

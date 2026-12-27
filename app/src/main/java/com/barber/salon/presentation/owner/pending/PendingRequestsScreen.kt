@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -38,6 +37,7 @@ fun PendingRequestsScreen(
     onAppointmentClick: (Appointment) -> Unit = {},
     onConfirmAppointment: (Appointment) -> Unit,
     onRejectAppointment: (Appointment) -> Unit,
+    onSendLocation: (Appointment) -> Unit = {},
     onClearMessages: () -> Unit = {}
 ) {
     val pendingList = state.pendingRequests
@@ -48,7 +48,6 @@ fun PendingRequestsScreen(
             .background(Color(0xFF0F172A))
             .padding(16.dp)
     ) {
-        // عنوان الشاشة
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -79,7 +78,6 @@ fun PendingRequestsScreen(
             }
         }
 
-        // شريط التنبيهات (الرسائل)
         if (state.userMessage != null || state.errorMessage != null) {
             val isError = state.errorMessage != null
             Card(
@@ -129,10 +127,7 @@ fun PendingRequestsScreen(
                 contentAlignment = Alignment.Center
             ) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = "✂️",
-                        fontSize = 44.sp
-                    )
+                    Text(text = "✂️", fontSize = 44.sp)
                     Spacer(modifier = Modifier.height(12.dp))
                     Text(
                         text = "لا توجد طلبات حجز جديدة حالياً",
@@ -142,7 +137,7 @@ fun PendingRequestsScreen(
                         textAlign = TextAlign.Center
                     )
                     Text(
-                        text = "أي حجز جديد يطلبه الزبون من الموقع سيظهر هنا فوراً مع تنبيه صوتي.",
+                        text = "أي حجز جديد يطلبه الزبون من الموقع سيصلك إشعاراً مع صوت واهتزاز فوراً.",
                         color = Color(0xFF64748B),
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center,
@@ -151,18 +146,14 @@ fun PendingRequestsScreen(
                 }
             }
         } else {
-            LazyColumn(
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
+            LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 items(pendingList, key = { it.id }) { appointment ->
                     Card(
                         colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Column(
-                            modifier = Modifier.padding(16.dp)
-                        ) {
+                        Column(modifier = Modifier.padding(16.dp)) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -174,7 +165,6 @@ fun PendingRequestsScreen(
                                     fontSize = 18.sp,
                                     fontWeight = FontWeight.Bold
                                 )
-
                                 Card(
                                     colors = CardDefaults.cardColors(containerColor = Color(0xFF334155)),
                                     shape = RoundedCornerShape(8.dp)
@@ -190,13 +180,11 @@ fun PendingRequestsScreen(
                             }
 
                             Spacer(modifier = Modifier.height(6.dp))
-
                             Text(
                                 text = "الهاتف: ${appointment.clientPhone}",
                                 color = Color(0xFF94A3B8),
                                 fontSize = 14.sp
                             )
-
                             if (!appointment.notes.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
@@ -219,13 +207,12 @@ fun PendingRequestsScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = "تأكيد وقبول",
+                                        text = "تأكيد",
                                         fontWeight = FontWeight.Bold,
                                         color = Color.White,
                                         fontSize = 14.sp
                                     )
                                 }
-
                                 OutlinedButton(
                                     onClick = { onRejectAppointment(appointment) },
                                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFFEF4444)),
@@ -233,11 +220,26 @@ fun PendingRequestsScreen(
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Text(
-                                        text = "رفض الطلب",
+                                        text = "رفض",
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 14.sp
                                     )
                                 }
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            OutlinedButton(
+                                onClick = { onSendLocation(appointment) },
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color(0xFF38BDF8)),
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text(
+                                    text = "📍 إرسال موقع المحل للزبون عبر واتساب",
+                                    fontWeight = FontWeight.SemiBold,
+                                    fontSize = 13.sp
+                                )
                             }
                         }
                     }

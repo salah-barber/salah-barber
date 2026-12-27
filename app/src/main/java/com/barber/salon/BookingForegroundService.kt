@@ -34,8 +34,8 @@ class BookingForegroundService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val foregroundNotification = NotificationCompat.Builder(this, CHANNEL_ID)
-            .setContentTitle("محل صلاح Abdالله للحلاقة")
-            .setContentText("التطبيق يستمع الآن لطلبات الحجز الجديدة...")
+            .setContentTitle("محل صلاح العبدالله للحلاقة")
+            .setContentText("التطبيق متصل ويستمع لطلبات الحجز الجديدة...")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -81,7 +81,7 @@ class BookingForegroundService : Service() {
 
         val notification = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle("🔔 طلب حجز جديد!")
-            .setContentText("الزبون $clientName يريد موعد يوم $date الساعة $timeSlot")
+            .setContentText("الزبون $clientName يطلب موعد يوم $date الساعة $timeSlot")
             .setSmallIcon(R.mipmap.ic_launcher)
             .setSound(soundUri)
             .setVibrate(longArrayOf(0, 600, 300, 600))
@@ -114,7 +114,7 @@ class BookingForegroundService : Service() {
                 vibrator.vibrate(longArrayOf(0, 600, 300, 600), -1)
             }
         } catch (e: Exception) {
-            // تجاهل أي استثناء
+            // تجاهل الاستثناء في حال تقييد النظام
         }
     }
 
@@ -125,7 +125,7 @@ class BookingForegroundService : Service() {
                 "تنبيهات الحجوزات الجديدة",
                 NotificationManager.IMPORTANCE_HIGH
             ).apply {
-                description = "تنبيه صوتي واهتزاز عند وصول طلب حجز جديد من الموقع"
+                description = "تنبيه صوتي واهتزاز عند وصول طلب حجز جديد لمحل صلاح العبدالله"
                 enableVibration(true)
                 vibrationPattern = longArrayOf(0, 600, 300, 600)
                 setSound(RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION), null)

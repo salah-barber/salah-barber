@@ -104,15 +104,7 @@ class MainActivity : ComponentActivity() {
         // تهيئة Firebase بالبيانات الصحيحة برمجياً
         try {
             if (FirebaseApp.getApps(this).isEmpty()) {
-                val options = FirebaseOptions.Builder()
-                    .setApplicationId("1:459031604004:android:barber")
-                    .setApiKey("AIzaSyBfB9l7OvDVNb4b8BUwRWCJh6ILs4yLJBw")
-                    .setProjectId("barber-salon-6785d")
-                    .setStorageBucket("barber-salon-6785d.firebasestorage.app")
-                    .setGcmSenderId("459031604004")
-                    .build()
-                FirebaseApp.initializeApp(this, options)
-            }
+                    }
         } catch (e: Exception) {
             e.printStackTrace()
         }

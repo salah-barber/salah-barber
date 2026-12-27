@@ -18,15 +18,20 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CalendarToday
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -54,7 +59,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 1. طلب إذن الإشعارات في أندرويد 13 وأحدث
+        // 1. طلب إذن الإشعارات (لأندرويد 13 فما فوق)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -62,7 +67,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // 2. تشغيل الخدمة الأمامية لتلقي تنبيهات الحجوزات حتى لو كان التطبيق مغلقاً
+        // 2. تشغيل خدمة الاستماع للحجوزات في الخلفية مع صوت واهتزاز
         val serviceIntent = Intent(this, BookingForegroundService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             startForegroundService(serviceIntent)
@@ -81,13 +86,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
     val uiState by viewModel.uiState.collectAsState()
     val navController = rememberNavController()
     val context = LocalContext.current
 
-    // 3. إصلاح منطق التنبيه: يعمل الآن على أول طلب جديد arrive حتى لو لم تكن هناك طلبات سابقة
+    // تشغيل تنبيه صوتي واهتزاز عند وصول حجز جديد أثناء فتح التطبيق
     var previousPendingCount by remember { mutableIntStateOf(-1) }
     val currentPendingCount = uiState.pendingRequests.size
 
@@ -102,8 +108,34 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
     val currentRoute = navBackStackEntry?.destination?.route ?: "pending"
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Text(
+                        text = "محل صلاح العبدالله للحلاقة",
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                },
+                actions = {
+                    // زر مشاركة رابط موقع الحجز في الشريط العلوي دائماً
+                    IconButton(onClick = { shareBookingWebsite(context) }) {
+                        Icon(
+                            imageVector = Icons.Default.Share,
+                            contentDescription = "مشاركة رابط حجز الصالون",
+                            tint = Color(0xFFF59E0B)
+                        )
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color(0xFF1E293B)
+                )
+            )
+        },
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF1E293B)) {
+            NavigationBar(
+                containerColor = Color(0xFF1E293B)
+            ) {
                 NavigationBarItem(
                     selected = currentRoute == "pending",
                     onClick = { navController.navigate("pending") },
@@ -182,9 +214,6 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
                     onRejectAppointment = { appointment ->
                         viewModel.rejectAppointment(appointment)
                     },
-                    onSendLocation = { appointment ->
-                        sendSalonLocation(context, appointment)
-                    },
                     onClearMessages = { viewModel.clearMessages() }
                 )
             }
@@ -214,7 +243,8 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
 private fun playAlertSoundAndVibrate(context: Context) {
     try {
         val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        RingtoneManager.getRingtone(context, notificationUri)?.play()
+        val ringtone = RingtoneManager.getRingtone(context, notificationUri)
+        ringtone?.play()
 
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -225,24 +255,21 @@ private fun playAlertSoundAndVibrate(context: Context) {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600), -1))
+            vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(longArrayOf(0, 600, 300, 600), -1)
+            vibrator.vibrate(500)
         }
     } catch (e: Exception) {
         // تجاهل أي استثناء
     }
 }
 
-private fun openWhatsApp(context: Context, phone: String, message: String) {
-    val cleanPhone = phone.replace("+", "").replace(" ", "").replace("-", "").trim()
+private fun sendWhatsAppConfirmation(context: Context, appointment: Appointment) {
+    val cleanPhone = appointment.clientPhone.replace("+", "").replace(" ", "").replace("-", "").trim()
+    val message = "مرحباً بك أخي ${appointment.clientName}، تم تأكيد موعدك في محل صلاح العبدالله للحلاقة يوم ${appointment.date} الساعة ${appointment.timeSlot}. أهلاً وسهلاً بك!"
     val encodedMsg = Uri.encode(message)
-    val url = if (cleanPhone.isNotEmpty()) {
-        "https://wa.me/$cleanPhone?text=$encodedMsg"
-    } else {
-        "https://wa.me/?text=$encodedMsg"
-    }
+    val url = "https://wa.me/$cleanPhone?text=$encodedMsg"
 
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
     try {
@@ -252,18 +279,16 @@ private fun openWhatsApp(context: Context, phone: String, message: String) {
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, message)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "إرسال عبر"))
+        context.startActivity(Intent.createChooser(shareIntent, "تأكيد الموعد عبر"))
     }
 }
 
-private fun sendWhatsAppConfirmation(context: Context, appointment: Appointment) {
-    val message = "مرحباً بك أخي ${appointment.clientName}، تم تأكيد موعدك في محل صلاح Abdالله للحلاقة يوم ${appointment.date} الساعة ${appointment.timeSlot}. أهلاً وسهلاً بك!"
-    openWhatsApp(context, appointment.clientPhone, message)
-}
-
-private fun sendSalonLocation(context: Context, appointment: Appointment) {
-    val query = Uri.encode("محل صلاح Abdالله للحلاقة")
-    val mapsUrl = "https://www.google.com/maps/search/?api=1&query=$query"
-    val message = "أخي ${appointment.clientName}، هذا موقع محل صلاح Abdالله للحلاقة على الخريطة:\n$mapsUrl"
-    openWhatsApp(context, appointment.clientPhone, message)
+// دالة مشاركة رابط موقع الحجز الإلكتروني للزبائن
+fun shareBookingWebsite(context: Context) {
+    val shareText = "احجز موعدك الآن في محل صلاح العبدالله للحلاقة بكل سهولة وبدون انتظار عبر الرابط التالي:\nhttps://salah-barber.github.io/salah-barber/"
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, shareText)
+    }
+    context.startActivity(Intent.createChooser(intent, "مشاركة رابط الحجز عبر"))
 }

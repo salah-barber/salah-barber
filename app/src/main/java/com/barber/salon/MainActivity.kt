@@ -45,8 +45,8 @@ import androidx.navigation.compose.rememberNavController
 import com.barber.salon.domain.model.Appointment
 import com.barber.salon.presentation.booking.BookingViewModel
 import com.barber.salon.presentation.owner.pending.PendingRequestsScreen
-import com.barber.salon.presentation.owner.schedule.TodayScheduleScreen
 import com.barber.salon.presentation.owner.settings.SettingsScreen
+import com.barber.salon.presentation.owner.today.TodayScheduleScreen
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -156,21 +156,22 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
         ) {
             composable("pending") {
                 PendingRequestsScreen(
-                    pendingRequests = uiState.pendingRequests,
-                    onAccept = { appointment ->
+                    state = uiState,
+                    onAppointmentClick = { },
+                    onConfirmAppointment = { appointment ->
                         viewModel.acceptAppointment(appointment)
                         sendWhatsAppConfirmation(context, appointment)
                     },
-                    onReject = { appointment ->
+                    onRejectAppointment = { appointment ->
                         viewModel.rejectAppointment(appointment)
-                    }
+                    },
+                    onClearMessages = { viewModel.clearMessages() }
                 )
             }
 
             composable("schedule") {
                 TodayScheduleScreen(
-                    selectedDate = uiState.selectedDate,
-                    appointments = uiState.appointmentsForSelectedDate,
+                    state = uiState,
                     onDateSelected = { date -> viewModel.setSelectedDate(date) },
                     onCancelAppointment = { appointment -> viewModel.cancelAppointment(appointment) }
                 )
@@ -211,7 +212,7 @@ private fun playAlertSoundAndVibrate(context: Context) {
             vibrator.vibrate(500)
         }
     } catch (e: Exception) {
-        // تجاهل أي استثناء للأجهزة التي تمنع الصوت في الخلفية
+        // حماية لتجاوز أية استثناءات للأجهزة المقيدة
     }
 }
 

@@ -11,26 +11,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
-
-data class BookingUiState(
-    val appointments: List<Appointment> = emptyList(),
-    val selectedDate: String = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date()),
-    val closedDays: Set<String> = emptySet(),
-    val isLoading: Boolean = false,
-    val userMessage: String? = null,
-    val errorMessage: String? = null
-) {
-    val pendingRequests: List<Appointment>
-        get() = appointments.filter { it.status == AppointmentStatus.PENDING }
-            .sortedWith(compareBy({ it.date }, { it.timeSlot }))
-
-    val appointmentsForSelectedDate: List<Appointment>
-        get() = appointments.filter { it.date == selectedDate }
-            .sortedBy { it.timeSlot }
-}
 
 class BookingViewModel(
     private val firestoreService: FirestoreService = FirestoreService()
@@ -41,7 +21,7 @@ class BookingViewModel(
 
     private var listenerRegistration: ListenerRegistration? = null
 
-    // أوقات عمل محل صلاح العبدالله الرسمية (24 موعد)
+    // أوقات عمل محل صلاح العبدالله الرسمية (24 موعداً)
     val allSlots = listOf(
         "10:00", "10:30", "11:00", "11:30",
         "12:00", "12:30", "13:00", "13:30",

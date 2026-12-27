@@ -2,6 +2,7 @@ package com.barber.salon
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.RingtoneManager
 import android.net.Uri
 import android.os.Build
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -51,6 +53,23 @@ import com.barber.salon.presentation.owner.today.TodayScheduleScreen
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // 1. طلب إذن الإشعارات في أندرويد 13 وأحدث
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
+                != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
+            }
+        }
+
+        // 2. تشغيل الخدمة الأمامية لتلقي تنبيهات الحجوزات حتى لو كان التطبيق مغلقاً
+        val serviceIntent = Intent(this, BookingForegroundService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            startForegroundService(serviceIntent)
+        } else {
+            startService(serviceIntent)
+        }
+
         setContent {
             Surface(
                 modifier = Modifier.fillMaxSize(),
@@ -68,12 +87,12 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
     val navController = rememberNavController()
     val context = LocalContext.current
 
-    // تشغيل تنبيه صوتي واهتزاز عند وصول حجز جديد لمحل صلاح العبدالله
-    var previousPendingCount by remember { mutableIntStateOf(0) }
+    // 3. إصلاح منطق التنبيه: يعمل الآن على أول طلب جديد arrive حتى لو لم تكن هناك طلبات سابقة
+    var previousPendingCount by remember { mutableIntStateOf(-1) }
     val currentPendingCount = uiState.pendingRequests.size
 
     LaunchedEffect(currentPendingCount) {
-        if (currentPendingCount > previousPendingCount && previousPendingCount != 0) {
+        if (previousPendingCount >= 0 && currentPendingCount > previousPendingCount) {
             playAlertSoundAndVibrate(context)
         }
         previousPendingCount = currentPendingCount
@@ -84,9 +103,7 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
 
     Scaffold(
         bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF1E293B)
-            ) {
+            NavigationBar(containerColor = Color(0xFF1E293B)) {
                 NavigationBarItem(
                     selected = currentRoute == "pending",
                     onClick = { navController.navigate("pending") },
@@ -165,6 +182,9 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
                     onRejectAppointment = { appointment ->
                         viewModel.rejectAppointment(appointment)
                     },
+                    onSendLocation = { appointment ->
+                        sendSalonLocation(context, appointment)
+                    },
                     onClearMessages = { viewModel.clearMessages() }
                 )
             }
@@ -194,8 +214,7 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
 private fun playAlertSoundAndVibrate(context: Context) {
     try {
         val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val ringtone = RingtoneManager.getRingtone(context, notificationUri)
-        ringtone?.play()
+        RingtoneManager.getRingtone(context, notificationUri)?.play()
 
         val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
@@ -206,21 +225,24 @@ private fun playAlertSoundAndVibrate(context: Context) {
         }
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
+            vibrator.vibrate(VibrationEffect.createWaveform(longArrayOf(0, 600, 300, 600), -1))
         } else {
             @Suppress("DEPRECATION")
-            vibrator.vibrate(500)
+            vibrator.vibrate(longArrayOf(0, 600, 300, 600), -1)
         }
     } catch (e: Exception) {
-        // حماية لتجاوز أية استثناءات للأجهزة المقيدة
+        // تجاهل أي استثناء
     }
 }
 
-private fun sendWhatsAppConfirmation(context: Context, appointment: Appointment) {
-    val cleanPhone = appointment.clientPhone.replace("+", "").replace(" ", "").replace("-", "").trim()
-    val message = "مرحباً بك أخي ${appointment.clientName}، تم تأكيد موعدك في محل صلاح العبدالله للحلاقة يوم ${appointment.date} الساعة ${appointment.timeSlot}. أهلاً وسهلاً بك!"
+private fun openWhatsApp(context: Context, phone: String, message: String) {
+    val cleanPhone = phone.replace("+", "").replace(" ", "").replace("-", "").trim()
     val encodedMsg = Uri.encode(message)
-    val url = "https://wa.me/$cleanPhone?text=$encodedMsg"
+    val url = if (cleanPhone.isNotEmpty()) {
+        "https://wa.me/$cleanPhone?text=$encodedMsg"
+    } else {
+        "https://wa.me/?text=$encodedMsg"
+    }
 
     val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
     try {
@@ -230,6 +252,18 @@ private fun sendWhatsAppConfirmation(context: Context, appointment: Appointment)
             type = "text/plain"
             putExtra(Intent.EXTRA_TEXT, message)
         }
-        context.startActivity(Intent.createChooser(shareIntent, "تأكيد الموعد عبر"))
+        context.startActivity(Intent.createChooser(shareIntent, "إرسال عبر"))
     }
+}
+
+private fun sendWhatsAppConfirmation(context: Context, appointment: Appointment) {
+    val message = "مرحباً بك أخي ${appointment.clientName}، تم تأكيد موعدك في محل صلاح Abdالله للحلاقة يوم ${appointment.date} الساعة ${appointment.timeSlot}. أهلاً وسهلاً بك!"
+    openWhatsApp(context, appointment.clientPhone, message)
+}
+
+private fun sendSalonLocation(context: Context, appointment: Appointment) {
+    val query = Uri.encode("محل صلاح Abdالله للحلاقة")
+    val mapsUrl = "https://www.google.com/maps/search/?api=1&query=$query"
+    val message = "أخي ${appointment.clientName}، هذا موقع محل صلاح Abdالله للحلاقة على الخريطة:\n$mapsUrl"
+    openWhatsApp(context, appointment.clientPhone, message)
 }

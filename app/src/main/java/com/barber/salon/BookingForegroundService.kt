@@ -16,6 +16,7 @@ import androidx.core.app.NotificationCompat
 import com.barber.salon.domain.model.AppointmentStatus
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.salonalabdullah.barber.R
 
 class BookingForegroundService : Service() {
 
@@ -114,7 +115,7 @@ class BookingForegroundService : Service() {
                 vibrator.vibrate(longArrayOf(0, 600, 300, 600), -1)
             }
         } catch (e: Exception) {
-            // تجاهل الاستثناء في حال تقييد النظام
+            // تجاهل الاستثناء في حال قيود النظام
         }
     }
 

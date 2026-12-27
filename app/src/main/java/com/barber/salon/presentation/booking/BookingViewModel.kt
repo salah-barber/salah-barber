@@ -1,4 +1,4 @@
-package com.barber.salon.presentation.viewmodel
+package com.barber.salon.presentation.booking
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -59,7 +59,6 @@ class BookingViewModel(
         _uiState.update { it.copy(isLoading = true) }
         listenerRegistration = firestoreService.listenToAppointments(
             onUpdate = { list ->
-                // كشف الأيام المغلقة تلقائياً (اليوم الذي تكون أغلب أوقاته معطلة بـ BLOCKED)
                 val closedDaysDetected = list.filter { it.status == AppointmentStatus.BLOCKED }
                     .groupBy { it.date }
                     .filter { it.value.size >= 12 }
@@ -164,18 +163,16 @@ class BookingViewModel(
             _uiState.update { it.copy(isLoading = true) }
 
             if (isCurrentlyClosed) {
-                // إعادة فتح اليوم وفك حظر الأوقات
                 val success = firestoreService.reopenEntireDay(date, allSlots)
                 _uiState.update { current ->
                     current.copy(
                         isLoading = false,
                         closedDays = current.closedDays - date,
-                        userMessage = if (success) "تم إعادة فتح يوم $date وفتح جميع الأوقات في الموقع" else null,
+                        userMessage = if (success) "تم إعادة فتح يوم $date وفتح جميع أوقاته في الموقع" else null,
                         errorMessage = if (!success) "تعذر إعادة فتح اليوم" else null
                     )
                 }
             } else {
-                // إغلاق اليوم بالكامل وحظر أوقاته
                 val success = firestoreService.closeEntireDay(date, allSlots, _uiState.value.appointments)
                 _uiState.update { current ->
                     current.copy(

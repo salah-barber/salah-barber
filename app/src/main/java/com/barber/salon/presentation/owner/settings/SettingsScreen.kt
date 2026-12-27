@@ -1,5 +1,7 @@
 package com.barber.salon.presentation.owner.settings
 
+import android.content.Intent
+import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -19,6 +21,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowForward
+import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -26,11 +30,15 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -51,8 +59,12 @@ fun SettingsScreen(
     onUnblockSlot: (String, String) -> Unit,
     onClearMessages: () -> Unit
 ) {
+    val context = LocalContext.current
+    val clipboardManager = LocalClipboardManager.current
     val isDayClosed = state.closedDays.contains(state.selectedDate)
     val appointmentsMap = state.appointmentsForSelectedDate.associateBy { it.timeSlot }
+
+    val bookingUrl = "https://salah-barber.github.io/salah-barber/"
 
     val allSlots = listOf(
         "10:00", "10:30", "11:00", "11:30",
@@ -71,14 +83,89 @@ fun SettingsScreen(
             .verticalScroll(rememberScrollState())
     ) {
         Text(
-            text = "إعدادات أوقات العمل والعطلات",
+            text = "إعدادات الصالون وموقع الحجز",
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(bottom = 16.dp)
         )
 
-        // بطاقة الرسائل والتنبيهات
+        // بطاقة رابط موقع الحجز الخاص بالزبائن
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp)
+            ) {
+                Text(
+                    text = "🌐 رابط حجز المواعيد للزبائن",
+                    color = Color(0xFFF59E0B),
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                Spacer(modifier = Modifier.height(6.dp))
+
+                Text(
+                    text = bookingUrl,
+                    color = Color(0xFF38BDF8),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = {
+                            val shareText = "احجز موعدك الآن في محل صلاح العبدالله للحلاقة بكل سهولة وبدون انتظار عبر الرابط التالي:\n$bookingUrl"
+                            val intent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_TEXT, shareText)
+                            }
+                            context.startActivity(Intent.createChooser(intent, "مشاركة رابط الحجز عبر"))
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.Share, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(18.dp))
+                        Text(
+                            text = " مشاركة الرابط",
+                            color = Color(0xFF0F172A),
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            clipboardManager.setText(AnnotatedString(bookingUrl))
+                            Toast.makeText(context, "تم نسخ رابط الموقع بنجاح!", Toast.LENGTH_SHORT).show()
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Text(
+                            text = " نسخ الرابط",
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        // رسائل التنبيهات
         if (state.userMessage != null || state.errorMessage != null) {
             val isError = state.errorMessage != null
             Card(
@@ -104,8 +191,7 @@ fun SettingsScreen(
                     )
                     Button(
                         onClick = onClearMessages,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
-                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
                     ) {
                         Text("تم", color = Color.White, fontSize = 12.sp)
                     }
@@ -217,7 +303,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // إدارة المواعيد الفردية
+        // التحكم بالمواعيد الفردية
         Text(
             text = "التحكم بالمواعيد الفردية ليوم ${state.selectedDate}",
             color = Color.White,
@@ -283,8 +369,7 @@ fun SettingsScreen(
                                     containerColor = if (isBlocked) Color(0xFF10B981) else Color(0xFFDC2626)
                                 ),
                                 shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth().height(32.dp),
-                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                                modifier = Modifier.fillMaxWidth().height(32.dp)
                             ) {
                                 Text(
                                     text = if (isBlocked) "تفعيل الوقت" else "تعطيل الوقت",

@@ -6,11 +6,11 @@ import {
     runTransaction, 
     query, 
     where, 
-    getDocs, 
+    onSnapshot, 
     serverTimestamp 
 } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
 
-// إعدادات Firebase الخاصة بمشروعك
+// إعدادات Firebase الخاصة بمشروع محل صلاح العبدالله للحلاقة
 const firebaseConfig = {
     apiKey: "AIzaSyBfB9l7OvDVNb4b8BUwRWCJh6ILs4yLJBw",
     authDomain: "barber-salon-6785d.firebaseapp.com",
@@ -24,7 +24,7 @@ const firebaseConfig = {
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 
-// أوقات عمل محل صلاح العبدالله: من 10:00 صباحاً حتى 10:00 مساءً بفواصل 30 دقيقة
+// أوقات عمل محل صلاح العبدالله: من 10:00 صباحاً حتى 10:00 مساءً بفواصل 30 دقيقة (24 موعداً)
 const ALL_SLOTS = [
     "10:00", "10:30", "11:00", "11:30",
     "12:00", "12:30", "13:00", "13:30",
@@ -52,29 +52,53 @@ const successSection = document.getElementById("success-section");
 const resetBtn = document.getElementById("reset-btn");
 
 let selectedSlot = null;
+let unsubscribeSlotsListener = null;
 
-// ضبط التاريخ ليكون اليوم ومنع التواريخ السابقة
-function initDatePicker() {
+// الحصول على تاريخ اليوم بالتنسيق المحلي YYYY-MM-DD
+function getTodayString() {
     const today = new Date();
     const yyyy = today.getFullYear();
     const mm = String(today.getMonth() + 1).padStart(2, '0');
     const dd = String(today.getDate()).padStart(2, '0');
-    const minDate = `${yyyy}-${mm}-${dd}`;
-    
-    dateInput.min = minDate;
-    dateInput.value = minDate;
-    
-    renderSlots(minDate);
+    return `${yyyy}-${mm}-${dd}`;
 }
 
-// عرض شبكة الأوقات مع حماية الخصوصية المطلقة
-async function renderSlots(dateStr) {
+// فحص ما إذا كان الوقت قد مضى بالنسبة لليوم الحالي
+function isSlotInPast(dateStr, timeStr) {
+    const todayStr = getTodayString();
+    if (dateStr > todayStr) return false;
+    if (dateStr < todayStr) return true;
+
+    const now = new Date();
+    const [slotHour, slotMinute] = timeStr.split(':').map(Number);
+    const slotTimeInMinutes = slotHour * 60 + slotMinute;
+    const currentTimeInMinutes = now.getHours() * 60 + now.getMinutes();
+
+    // منع الحجز إذا انقضى الوقت أو إذا كان متبقياً عليه أقل من 10 دقائق
+    return slotTimeInMinutes <= currentTimeInMinutes + 10;
+}
+
+// ضبط منتقي التاريخ ومنع اختيار التواريخ السابقة نهائياً
+function initDatePicker() {
+    const minDate = getTodayString();
+    dateInput.min = minDate;
+    dateInput.value = minDate;
+    listenToSlots(minDate);
+}
+
+// عرض المواعيد مع المزامنة اللحظية وحماية الخصوصية المطلقة
+function listenToSlots(dateStr) {
+    // إلغاء الاستماع لليوم السابق عند تغيير التاريخ
+    if (unsubscribeSlotsListener) {
+        unsubscribeSlotsListener();
+    }
+
     selectedSlot = null;
     selectedTimeDisplay.classList.add("hidden");
     slotsContainer.innerHTML = "";
     noSlotsAlert.classList.add("hidden");
 
-    // 1. رسم الأزرار فوراً
+    // 1. رسم شبكة المواعيد
     const slotButtons = {};
     ALL_SLOTS.forEach(time => {
         const button = document.createElement("button");
@@ -82,63 +106,91 @@ async function renderSlots(dateStr) {
         button.textContent = time;
         button.className = "slot-btn py-2.5 px-2 text-sm font-bold rounded-xl border border-slate-200 text-slate-700 bg-slate-50 hover:bg-amber-100 hover:border-amber-400 transition-all text-center";
         
-        button.addEventListener("click", () => {
-            document.querySelectorAll(".slot-btn").forEach(btn => {
-                btn.classList.remove("bg-amber-500", "text-slate-950", "border-amber-500", "shadow-md");
-                btn.classList.add("bg-slate-50", "text-slate-700", "border-slate-200");
+        // التحقق من الأوقات الماضية في اليوم الحالي
+        if (isSlotInPast(dateStr, time)) {
+            button.disabled = true;
+            button.className = "slot-btn py-2.5 px-2 text-sm font-bold rounded-xl border border-slate-200 bg-slate-100 text-slate-300 cursor-not-allowed line-through text-center";
+            button.title = "انتهى وقت هذا الموعد اليوم";
+        } else {
+            button.addEventListener("click", () => {
+                document.querySelectorAll(".slot-btn").forEach(btn => {
+                    if (!btn.disabled) {
+                        btn.classList.remove("bg-amber-500", "text-slate-950", "border-amber-500", "shadow-md");
+                        btn.classList.add("bg-slate-50", "text-slate-700", "border-slate-200");
+                    }
+                });
+                button.classList.remove("bg-slate-50", "text-slate-700", "border-slate-200");
+                button.classList.add("bg-amber-500", "text-slate-950", "border-amber-500", "shadow-md");
+                
+                selectedSlot = time;
+                selectedTimeText.textContent = time;
+                selectedTimeDisplay.classList.remove("hidden");
             });
-            button.classList.remove("bg-slate-50", "text-slate-700", "border-slate-200");
-            button.classList.add("bg-amber-500", "text-slate-950", "border-amber-500", "shadow-md");
-            
-            selectedSlot = time;
-            selectedTimeText.textContent = time;
-            selectedTimeDisplay.classList.remove("hidden");
-        });
+        }
 
         slotsContainer.appendChild(button);
         slotButtons[time] = button;
     });
 
-    // 2. التحقق من الأوقات المحجوزة من جدول الأوقات العامة فقط (لحماية الخصوصية)
+    // 2. الاستماع اللحظي للحجوزات من جدول الأوقات العامة فقط (لحماية الخصوصية)
     try {
         const publicSlotsRef = collection(db, "public_slots");
         const q = query(publicSlotsRef, where("date", "==", dateStr));
-        const snapshot = await getDocs(q);
 
-        let bookedCount = 0;
-        snapshot.forEach(docSnap => {
-            const data = docSnap.data();
-            if (data.isBooked && data.timeSlot && slotButtons[data.timeSlot]) {
-                const btn = slotButtons[data.timeSlot];
-                btn.disabled = true;
-                btn.classList.remove("bg-slate-50", "hover:bg-amber-100", "text-slate-700");
-                btn.classList.add("bg-slate-200", "text-slate-400", "border-slate-200", "cursor-not-allowed", "line-through");
-                btn.title = "هذا الموعد محجوز مسبقاً";
-                bookedCount++;
+        unsubscribeSlotsListener = onSnapshot(q, (snapshot) => {
+            let unavailableCount = 0;
+
+            ALL_SLOTS.forEach(time => {
+                if (isSlotInPast(dateStr, time)) {
+                    unavailableCount++;
+                }
+            });
+
+            snapshot.forEach(docSnap => {
+                const data = docSnap.data();
+                if (data.timeSlot && slotButtons[data.timeSlot]) {
+                    const btn = slotButtons[data.timeSlot];
+                    if (data.isBooked) {
+                        btn.disabled = true;
+                        btn.className = "slot-btn py-2.5 px-2 text-sm font-bold rounded-xl border border-slate-200 bg-slate-200 text-slate-400 cursor-not-allowed line-through text-center";
+                        btn.title = "هذا الموعد محجوز أو معطل";
+                        if (!isSlotInPast(dateStr, data.timeSlot)) {
+                            unavailableCount++;
+                        }
+                    } else if (!isSlotInPast(dateStr, data.timeSlot)) {
+                        // إذا قام الحلاق بإلغاء موعد أو إعادة فتح وقت
+                        btn.disabled = false;
+                        btn.className = "slot-btn py-2.5 px-2 text-sm font-bold rounded-xl border border-slate-200 text-slate-700 bg-slate-50 hover:bg-amber-100 hover:border-amber-400 transition-all text-center";
+                        btn.title = "";
+                    }
+                }
+            });
+
+            // إظهار تنبيه إذا كان اليوم كاملاً محجوزاً أو عطلة
+            if (unavailableCount >= ALL_SLOTS.length) {
+                noSlotsAlert.classList.remove("hidden");
+            } else {
+                noSlotsAlert.classList.add("hidden");
             }
         });
-
-        if (bookedCount >= ALL_SLOTS.length) {
-            noSlotsAlert.classList.remove("hidden");
-        }
     } catch (error) {
-        console.warn("Slots status loaded:", error);
+        console.warn("Real-time slots sync error:", error);
     }
 }
 
 // تغيير التاريخ
 dateInput.addEventListener("change", (e) => {
     if (e.target.value) {
-        renderSlots(e.target.value);
+        listenToSlots(e.target.value);
     }
 });
 
-// إرسال الحجز مع المعاملة الذرية لمنع الحجز المزدوج
+// إرسال الحجز مع المعاملة الذرية لمنع أي حجز مزدوج
 bookingForm.addEventListener("submit", async (e) => {
     e.preventDefault();
 
     if (!selectedSlot) {
-        alert("يرجى الضغط على أحد الأوقات لاختيار وقت الحجز أولاً.");
+        alert("يرجى الضغط على أحد المواعيد المتاحة لاختيار وقت الحجز أولاً.");
         return;
     }
 
@@ -162,12 +214,11 @@ bookingForm.addEventListener("submit", async (e) => {
     submitText.textContent = "جاري تأكيد الموعد...";
 
     try {
-        // مفتاح الموعد الفريد: التاريخ والوقت
         const slotKey = `${date}_${selectedSlot.replace(':', '-')}`;
         const slotDocRef = doc(db, "public_slots", slotKey);
         const newAppointmentRef = doc(collection(db, "appointments"));
 
-        // تشغيل المعاملة الذرية: تمنع نهائياً أي حجز مزدوج لنفس النصف ساعة
+        // تشغيل المعاملة الذرية لحجز الوقت فوراً
         await runTransaction(db, async (transaction) => {
             const slotDoc = await transaction.get(slotDocRef);
             
@@ -175,7 +226,7 @@ bookingForm.addEventListener("submit", async (e) => {
                 throw new Error("ALREADY_BOOKED");
             }
 
-            // 1. حجز الوقت في الجدول العام فوراً
+            // 1. حجز الوقت في جدول الأوقات العامة
             transaction.set(slotDocRef, {
                 date: date,
                 timeSlot: selectedSlot,
@@ -183,7 +234,7 @@ bookingForm.addEventListener("submit", async (e) => {
                 createdAt: serverTimestamp()
             });
 
-            // 2. تسجيل بيانات العميل الكاملة في سجل الحجوزات
+            // 2. تسجيل بيانات العميل الكاملة بحالة PENDING
             transaction.set(newAppointmentRef, {
                 clientName: name,
                 clientPhone: phone,
@@ -195,7 +246,7 @@ bookingForm.addEventListener("submit", async (e) => {
             });
         });
 
-        // عرض بطاقة النجاح للعميل
+        // عرض بطاقة النجاح للزبون
         document.getElementById("summary-date").textContent = date;
         document.getElementById("summary-time").textContent = selectedSlot;
         document.getElementById("summary-name").textContent = name;
@@ -204,11 +255,10 @@ bookingForm.addEventListener("submit", async (e) => {
 
         bookingSection.classList.add("hidden");
         successSection.classList.remove("hidden");
-
     } catch (error) {
         if (error.message === "ALREADY_BOOKED" || error.message.includes("ALREADY_BOOKED")) {
-            alert("عذراً! هذا الموعد تم حجزه للتو من قبل عميل آخر. يرجى اختيار موعد آخر.");
-            renderSlots(date);
+            alert("عذراً! هذا الموعد تم حجزه للتو من قبل زبون آخر. يرجى اختيار موعد آخر.");
+            listenToSlots(date);
         } else {
             console.error("Booking error:", error);
             alert("حدث خطأ أثناء حفظ الحجز، يرجى المحاولة مرة أخرى.");

@@ -1,6 +1,9 @@
 package com.barber.salon.presentation.owner.settings
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -9,307 +12,291 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Block
-import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.ContentCut
-import androidx.compose.material.icons.filled.EventBusy
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ElevatedCard
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.barber.salon.domain.model.AppointmentStatus
 import com.barber.salon.presentation.booking.BookingUiState
-import java.time.LocalDate
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 
-private val ALL_TIME_SLOTS = listOf(
-    "10:00", "10:30", "11:00", "11:30",
-    "12:00", "12:30", "13:00", "13:30",
-    "14:00", "14:30", "15:00", "15:30",
-    "16:00", "16:30", "17:00", "17:30",
-    "18:00", "18:30", "19:00", "19:30",
-    "20:00", "20:30", "21:00", "21:30"
-)
-
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: BookingUiState,
+    onSelectDate: (String) -> Unit,
     onToggleDayClosure: (String) -> Unit,
     onBlockSlot: (String, String) -> Unit,
-    onClearMessages: () -> Unit,
-    modifier: Modifier = Modifier
+    onUnblockSlot: (String, String) -> Unit,
+    onClearMessages: () -> Unit
 ) {
-    val snackbarHostState = remember { SnackbarHostState() }
-    val dateFormatter = DateTimeFormatter.ofPattern("yyyy-MM-dd")
+    val isDayClosed = state.closedDays.contains(state.selectedDate)
+    val appointmentsMap = state.appointmentsForSelectedDate.associateBy { it.timeSlot }
 
-    var selectedDate by remember { mutableStateOf(LocalDate.now().format(dateFormatter)) }
-    var selectedSlot by remember { mutableStateOf(ALL_TIME_SLOTS.first()) }
-    var slotDropdownExpanded by remember { mutableStateOf(false) }
+    val allSlots = listOf(
+        "10:00", "10:30", "11:00", "11:30",
+        "12:00", "12:30", "13:00", "13:30",
+        "14:00", "14:30", "15:00", "15:30",
+        "16:00", "16:30", "17:00", "17:30",
+        "18:00", "18:30", "19:00", "19:30",
+        "20:00", "20:30", "21:00", "21:30"
+    )
 
-    LaunchedEffect(state.message, state.error) {
-        state.message?.let { msg ->
-            snackbarHostState.showSnackbar(msg)
-            onClearMessages()
-        }
-        state.error?.let { err ->
-            snackbarHostState.showSnackbar(err)
-            onClearMessages()
-        }
-    }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF0F172A))
+            .padding(16.dp)
+            .verticalScroll(rememberScrollState())
+    ) {
+        Text(
+            text = "إعدادات أوقات العمل والعطلات",
+            color = Color.White,
+            fontSize = 20.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 16.dp)
+        )
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        snackbarHost = { SnackbarHost(snackbarHostState) }
-    ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(horizontal = 16.dp, vertical = 12.dp)
-                .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            ElevatedCard(
-                modifier = Modifier.fillMaxWidth(),
-                colors = CardDefaults.elevatedCardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
+        // بطاقة الرسائل والتنبيهات
+        if (state.userMessage != null || state.errorMessage != null) {
+            val isError = state.errorMessage != null
+            Card(
+                colors = CardDefaults.cardColors(
+                    containerColor = if (isError) Color(0x33EF4444) else Color(0x3310B981)
+                ),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 16.dp)
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally
+                Row(
+                    modifier = Modifier.padding(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCut,
-                        contentDescription = null,
-                        modifier = Modifier.size(40.dp),
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "محل صلاح العبدالله للحلاقة",
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
+                        text = state.errorMessage ?: state.userMessage ?: "",
+                        color = if (isError) Color(0xFFFCA5A5) else Color(0xFF6EE7B7),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.weight(1f)
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.Schedule,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(modifier = Modifier.width(6.dp))
+                    Button(
+                        onClick = onClearMessages,
+                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(4.dp)
+                    ) {
+                        Text("تم", color = Color.White, fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+
+        // اختيار التاريخ
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                IconButton(onClick = {
+                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
+                    val cal = Calendar.getInstance().apply {
+                        time = sdf.parse(state.selectedDate) ?: java.util.Date()
+                        add(Calendar.DAY_OF_YEAR, -1)
+                    }
+                    onSelectDate(sdf.format(cal.time))
+                }) {
+                    Icon(Icons.Default.ArrowBack, contentDescription = "اليوم السابق", tint = Color.White)
+                }
+
+                Text(
+                    text = state.selectedDate,
+                    color = Color(0xFFF59E0B),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+
+                IconButton(onClick = {
+                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
+                    val cal = Calendar.getInstance().apply {
+                        time = sdf.parse(state.selectedDate) ?: java.util.Date()
+                        add(Calendar.DAY_OF_YEAR, 1)
+                    }
+                    onSelectDate(sdf.format(cal.time))
+                }) {
+                    Icon(Icons.Default.ArrowForward, contentDescription = "اليوم التالي", tint = Color.White)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // بطاقة إغلاق/فتح اليوم الكامل
+        Card(
+            colors = CardDefaults.cardColors(
+                containerColor = if (isDayClosed) Color(0xFF450A0A) else Color(0xFF064E3B)
+            ),
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = if (isDayClosed) "⚠️ هذا اليوم مغلق بالكامل (عطلة)" else "✅ هذا اليوم متاح لاستقبال الحجوزات",
+                    color = Color.White,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Text(
+                    text = if (isDayClosed)
+                        "تم حظر جميع أوقات هذا اليوم في الموقع الإلكتروني."
+                    else
+                        "يمكن للزبائن حجز أي وقت متاح خلال هذا اليوم من الموقع.",
+                    color = Color(0xFFCBD5E1),
+                    fontSize = 13.sp,
+                    textAlign = TextAlign.Center
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                Button(
+                    onClick = { onToggleDayClosure(state.selectedDate) },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = if (isDayClosed) Color(0xFF10B981) else Color(0xFFEF4444)
+                    ),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    if (state.isLoading) {
+                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                    } else {
                         Text(
-                            text = "ساعات العمل: 10:00 ص - 10:00 م (30 دقيقة للموعد)",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = if (isDayClosed) "إعادة فتح اليوم واستقبال الحجوزات" else "إغلاق هذا اليوم بالكامل (عطلة)",
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 14.sp
                         )
                     }
                 }
             }
+        }
 
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // إدارة المواعيد الفردية
+        Text(
+            text = "التحكم بالمواعيد الفردية ليوم ${state.selectedDate}",
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(bottom = 12.dp)
+        )
+
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(2),
+            modifier = Modifier.height(420.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(allSlots) { slot ->
+                val appt = appointmentsMap[slot]
+                val isBookedByClient = appt != null && (appt.status == AppointmentStatus.CONFIRMED || appt.status == AppointmentStatus.PENDING)
+                val isBlocked = appt != null && appt.status == AppointmentStatus.BLOCKED
+
+                Card(
+                    colors = CardDefaults.cardColors(
+                        containerColor = when {
+                            isBookedByClient -> Color(0xFF1E3A8A)
+                            isBlocked -> Color(0xFF334155)
+                            else -> Color(0xFF1E293B)
+                        }
+                    ),
+                    shape = RoundedCornerShape(12.dp)
                 ) {
-                    Text(
-                        text = "حظر فترة زمنية محددة",
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "يمكنك حظر أي فترة لمنع الزبائن من حجزها على الموقع الإلكتروني فوراً.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        val today = LocalDate.now().format(dateFormatter)
-                        val tomorrow = LocalDate.now().plusDays(1).format(dateFormatter)
-                        val afterTomorrow = LocalDate.now().plusDays(2).format(dateFormatter)
-
-                        OutlinedButton(
-                            onClick = { selectedDate = today },
-                            modifier = Modifier.weight(1f),
-                            colors = if (selectedDate == today) {
-                                ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                            } else {
-                                ButtonDefaults.outlinedButtonColors()
-                            }
-                        ) {
-                            Text("اليوم")
-                        }
-                        OutlinedButton(
-                            onClick = { selectedDate = tomorrow },
-                            modifier = Modifier.weight(1f),
-                            colors = if (selectedDate == tomorrow) {
-                                ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                            } else {
-                                ButtonDefaults.outlinedButtonColors()
-                            }
-                        ) {
-                            Text("غداً")
-                        }
-                        OutlinedButton(
-                            onClick = { selectedDate = afterTomorrow },
-                            modifier = Modifier.weight(1f),
-                            colors = if (selectedDate == afterTomorrow) {
-                                ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.primaryContainer)
-                            } else {
-                                ButtonDefaults.outlinedButtonColors()
-                            }
-                        ) {
-                            Text("بعد غد")
-                        }
-                    }
-
-                    OutlinedTextField(
-                        value = selectedDate,
-                        onValueChange = { selectedDate = it },
-                        label = { Text("التاريخ المحدد (YYYY-MM-DD)") },
-                        modifier = Modifier.fillMaxWidth(),
-                        singleLine = true
-                    )
-
-                    ExposedDropdownMenuBox(
-                        expanded = slotDropdownExpanded,
-                        onExpandedChange = { slotDropdownExpanded = !slotDropdownExpanded },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        OutlinedTextField(
-                            value = selectedSlot,
-                            onValueChange = {},
-                            readOnly = true,
-                            label = { Text("الوقت المطلوب حظره") },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = slotDropdownExpanded) },
-                            modifier = Modifier
-                                .menuAnchor()
-                                .fillMaxWidth()
+                        Text(
+                            text = slot,
+                            color = Color(0xFFF59E0B),
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
                         )
-                        ExposedDropdownMenu(
-                            expanded = slotDropdownExpanded,
-                            onDismissRequest = { slotDropdownExpanded = false }
-                        ) {
-                            ALL_TIME_SLOTS.forEach { slot ->
-                                DropdownMenuItem(
-                                    text = { Text(slot) },
-                                    onClick = {
-                                        selectedSlot = slot
-                                        slotDropdownExpanded = false
+
+                        Text(
+                            text = when {
+                                isBookedByClient -> "محجوز (${appt.clientName})"
+                                isBlocked -> "معطّل يدوياً"
+                                else -> "متاح للحجز"
+                            },
+                            color = Color.White,
+                            fontSize = 11.sp,
+                            maxLines = 1,
+                            modifier = Modifier.padding(vertical = 4.dp)
+                        )
+
+                        if (!isBookedByClient) {
+                            Button(
+                                onClick = {
+                                    if (isBlocked) {
+                                        onUnblockSlot(state.selectedDate, slot)
+                                    } else {
+                                        onBlockSlot(state.selectedDate, slot)
                                     }
+                                },
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (isBlocked) Color(0xFF10B981) else Color(0xFFDC2626)
+                                ),
+                                shape = RoundedCornerShape(8.dp),
+                                modifier = Modifier.fillMaxWidth().height(32.dp),
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                            ) {
+                                Text(
+                                    text = if (isBlocked) "تفعيل الوقت" else "تعطيل الوقت",
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
                                 )
                             }
                         }
                     }
-
-                    Button(
-                        onClick = { onBlockSlot(selectedDate, selectedSlot) },
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(imageVector = Icons.Default.Block, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("حظر هذا الموعد الآن")
-                    }
                 }
-            }
-
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Icon(
-                            imageVector = Icons.Default.EventBusy,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error
-                        )
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(
-                            text = "إغلاق اليوم بالكامل (عطلة)",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.error
-                        )
-                    }
-                    Text(
-                        text = "سيؤدي هذا الإجراء إلى حظر كافة المواعيد الـ 24 لتاريخ $selectedDate حتى لا يتمكن أي زبون من الحجز.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Button(
-                        onClick = { onToggleDayClosure(selectedDate) },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Icon(imageVector = Icons.Default.EventBusy, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text("تبديل حالة إغلاق هذا اليوم")
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(vertical = 8.dp),
-                horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(
-                    imageVector = Icons.Default.CheckCircle,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(
-                    text = "التحديث ينعكس مباشرة على موقع الحجز عبر Firebase",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary
-                )
             }
         }
     }

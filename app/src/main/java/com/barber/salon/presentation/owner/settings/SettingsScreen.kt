@@ -1,386 +1,430 @@
 package com.barber.salon.presentation.owner.settings
 
-import android.content.Intent
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ContentCopy
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import com.barber.salon.domain.model.AppointmentStatus
 import com.barber.salon.presentation.booking.BookingUiState
 import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 
+private const val OFFICIAL_BOOKING_URL = "https://salah-barber.github.io/salah-barber/"
+
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     state: BookingUiState,
-    onSelectDate: (String) -> Unit,
-    onToggleDayClosure: (String) -> Unit,
-    onBlockSlot: (String, String) -> Unit,
-    onUnblockSlot: (String, String) -> Unit,
-    onClearMessages: () -> Unit
+    onToggleDayClosure: (String, Boolean) -> Unit,
+    onUpdateSalonMapsUrl: (String) -> Unit,
+    onShareWebsite: () -> Unit,
+    onLogout: () -> Unit
 ) {
     val context = LocalContext.current
-    val clipboardManager = LocalClipboardManager.current
-    val isDayClosed = state.closedDays.contains(state.selectedDate)
-    val appointmentsMap = state.appointmentsForSelectedDate.associateBy { it.timeSlot }
+    val scrollState = rememberScrollState()
 
-    val bookingUrl = "https://salah-barber.github.io/salah-barber/"
+    var mapsUrlInput by remember(state.salonMapsUrl) { mutableStateOf(state.salonMapsUrl) }
+    var showLogoutDialog by remember { mutableStateOf(false) }
 
-    val allSlots = listOf(
-        "10:00", "10:30", "11:00", "11:30",
-        "12:00", "12:30", "13:00", "13:30",
-        "14:00", "14:30", "15:00", "15:30",
-        "16:00", "16:30", "17:00", "17:30",
-        "18:00", "18:30", "19:00", "19:30",
-        "20:00", "20:30", "21:00", "21:30"
-    )
+    val todayDate = remember {
+        SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date())
+    }
+    val isTodayClosed = state.closedDays.contains(todayDate)
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color(0xFF0F172A))
-            .padding(16.dp)
-            .verticalScroll(rememberScrollState())
-    ) {
-        Text(
-            text = "إعدادات الصالون وموقع الحجز",
-            color = Color.White,
-            fontSize = 20.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 16.dp)
-        )
-
-        // بطاقة رابط موقع الحجز الخاص بالزبائن
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp)
-            ) {
-                Text(
-                    text = "🌐 رابط حجز المواعيد للزبائن",
-                    color = Color(0xFFF59E0B),
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                Text(
-                    text = bookingUrl,
-                    color = Color(0xFF38BDF8),
-                    fontSize = 13.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Button(
-                        onClick = {
-                            val shareText = "احجز موعدك الآن في محل صلاح العبدالله للحلاقة بكل سهولة وبدون انتظار عبر الرابط التالي:\n$bookingUrl"
-                            val intent = Intent(Intent.ACTION_SEND).apply {
-                                type = "text/plain"
-                                putExtra(Intent.EXTRA_TEXT, shareText)
-                            }
-                            context.startActivity(Intent.createChooser(intent, "مشاركة رابط الحجز عبر"))
-                        },
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFF59E0B)),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Share, contentDescription = null, tint = Color(0xFF0F172A), modifier = Modifier.size(18.dp))
-                        Text(
-                            text = " مشاركة الرابط",
-                            color = Color(0xFF0F172A),
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-
-                    OutlinedButton(
-                        onClick = {
-                            clipboardManager.setText(AnnotatedString(bookingUrl))
-                            Toast.makeText(context, "تم نسخ رابط الموقع بنجاح!", Toast.LENGTH_SHORT).show()
-                        },
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.ContentCopy, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Text(
-                            text = " نسخ الرابط",
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 13.sp
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(20.dp))
-
-        // رسائل التنبيهات
-        if (state.userMessage != null || state.errorMessage != null) {
-            val isError = state.errorMessage != null
-            Card(
-                colors = CardDefaults.cardColors(
-                    containerColor = if (isError) Color(0x33EF4444) else Color(0x3310B981)
-                ),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = 16.dp)
-            ) {
-                Row(
-                    modifier = Modifier.padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
                     Text(
-                        text = state.errorMessage ?: state.userMessage ?: "",
-                        color = if (isError) Color(0xFFFCA5A5) else Color(0xFF6EE7B7),
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.weight(1f)
+                        text = "إعدادات الصالون",
+                        fontWeight = FontWeight.Bold
                     )
-                    Button(
-                        onClick = onClearMessages,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.Transparent)
-                    ) {
-                        Text("تم", color = Color.White, fontSize = 12.sp)
-                    }
-                }
-            }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            )
         }
-
-        // اختيار التاريخ
-        Card(
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF1E293B)),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
+    ) { innerPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(innerPadding)
+                .verticalScroll(scrollState)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(12.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+
+            // ==========================================
+            // بطاقة: رابط موقع الحجز للزبائن (الموقع الرسمي)
+            // ==========================================
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
             ) {
-                IconButton(onClick = {
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
-                    val cal = Calendar.getInstance().apply {
-                        time = sdf.parse(state.selectedDate) ?: Date()
-                        add(Calendar.DAY_OF_YEAR, -1)
-                    }
-                    onSelectDate(sdf.format(cal.time))
-                }) {
-                    Icon(Icons.Default.ArrowBack, contentDescription = "اليوم السابق", tint = Color.White)
-                }
-
-                Text(
-                    text = state.selectedDate,
-                    color = Color(0xFFF59E0B),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-
-                IconButton(onClick = {
-                    val sdf = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH)
-                    val cal = Calendar.getInstance().apply {
-                        time = sdf.parse(state.selectedDate) ?: Date()
-                        add(Calendar.DAY_OF_YEAR, 1)
-                    }
-                    onSelectDate(sdf.format(cal.time))
-                }) {
-                    Icon(Icons.Default.ArrowForward, contentDescription = "اليوم التالي", tint = Color.White)
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // بطاقة إغلاق/فتح اليوم الكامل
-        Card(
-            colors = CardDefaults.cardColors(
-                containerColor = if (isDayClosed) Color(0xFF450A0A) else Color(0xFF064E3B)
-            ),
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                horizontalAlignment = Alignment.CenterHorizontally
-            ) {
-                Text(
-                    text = if (isDayClosed) "⚠️ هذا اليوم مغلق بالكامل (عطلة)" else "✅ هذا اليوم متاح لاستقبال الحجوزات",
-                    color = Color.White,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(8.dp))
-
-                Text(
-                    text = if (isDayClosed)
-                        "تم حظر جميع أوقات هذا اليوم في الموقع الإلكتروني."
-                    else
-                        "يمكن للزبائن حجز أي وقت متاح خلال هذا اليوم من الموقع.",
-                    color = Color(0xFFCBD5E1),
-                    fontSize = 13.sp,
-                    textAlign = TextAlign.Center
-                )
-
-                Spacer(modifier = Modifier.height(14.dp))
-
-                Button(
-                    onClick = { onToggleDayClosure(state.selectedDate) },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = if (isDayClosed) Color(0xFF10B981) else Color(0xFFEF4444)
-                    ),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier.fillMaxWidth()
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    if (state.isLoading) {
-                        CircularProgressIndicator(color = Color.White, modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
-                    } else {
-                        Text(
-                            text = if (isDayClosed) "إعادة فتح اليوم واستقبال الحجوزات" else "إغلاق هذا اليوم بالكامل (عطلة)",
-                            color = Color.White,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 14.sp
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Link,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary
                         )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // التحكم بالمواعيد الفردية
-        Text(
-            text = "التحكم بالمواعيد الفردية ليوم ${state.selectedDate}",
-            color = Color.White,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.Bold,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            modifier = Modifier.height(420.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(allSlots) { slot ->
-                val appt = appointmentsMap[slot]
-                val isBookedByClient = appt != null && (appt.status == AppointmentStatus.CONFIRMED || appt.status == AppointmentStatus.PENDING)
-                val isBlocked = appt != null && appt.status == AppointmentStatus.BLOCKED
-
-                Card(
-                    colors = CardDefaults.cardColors(
-                        containerColor = when {
-                            isBookedByClient -> Color(0xFF1E3A8A)
-                            isBlocked -> Color(0xFF334155)
-                            else -> Color(0xFF1E293B)
-                        }
-                    ),
-                    shape = RoundedCornerShape(12.dp)
-                ) {
-                    Column(
-                        modifier = Modifier.padding(10.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
                         Text(
-                            text = slot,
-                            color = Color(0xFFF59E0B),
-                            fontSize = 16.sp,
+                            text = "رابط موقع الحجز الإلكتروني للزبائن",
+                            style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
+                    }
 
+                    Text(
+                        text = "هذا هو الموقع الإلكتروني الخاص بصالونك، شاركه مع زبائنك ليتمكنوا من حجز مواعيدهم مباشرة دون الحاجة للاتصال:",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Surface(
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f),
+                        shape = MaterialTheme.shapes.small,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
                         Text(
-                            text = when {
-                                isBookedByClient -> "محجوز (${appt?.clientName ?: ""})"
-                                isBlocked -> "معطّل يدوياً"
-                                else -> "متاح للحجز"
-                            },
-                            color = Color.White,
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                            modifier = Modifier.padding(vertical = 4.dp)
+                            text = OFFICIAL_BOOKING_URL,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(12.dp),
+                            textAlign = TextAlign.Center
                         )
+                    }
 
-                        if (!isBookedByClient) {
-                            Button(
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onShareWebsite,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Share,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("مشاركة الرابط")
+                        }
+
+                        OutlinedButton(
+                            onClick = {
+                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                val clip = ClipData.newPlainText("Booking URL", OFFICIAL_BOOKING_URL)
+                                clipboard.setPrimaryClip(clip)
+                                Toast.makeText(context, "تم نسخ رابط الحجز إلى الحافظة بنجاح", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.ContentCopy,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("نسخ الرابط")
+                        }
+                    }
+                }
+            }
+
+            // ==========================================
+            // بطاقة: رابط خرائط Google (موقع الصالون الجغرافي - اختياري)
+            // ==========================================
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.LocationOn,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.tertiary
+                        )
+                        Text(
+                            text = "موقع الصالون على خرائط Google (اختياري)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text(
+                        text = "إذا أردت ظهور زر الخريطة داخل بطاقات الحجوزات لتزويد الزبائن بموقع الصالون الجغرافي، الصق رابط Google Maps هنا. إذا تركته فارغاً فلن يظهر زر الخريطة إطلاقاً.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    OutlinedTextField(
+                        value = mapsUrlInput,
+                        onValueChange = { mapsUrlInput = it },
+                        label = { Text("رابط خرائط Google") },
+                        placeholder = { Text("https://maps.google.com/?q=...") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth(),
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Default.LocationOn,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                onUpdateSalonMapsUrl(mapsUrlInput.trim())
+                                Toast.makeText(context, "تم حفظ إعدادات رابط الخريطة", Toast.LENGTH_SHORT).show()
+                            },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Check,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("حفظ الرابط")
+                        }
+
+                        if (mapsUrlInput.isNotBlank()) {
+                            OutlinedButton(
                                 onClick = {
-                                    if (isBlocked) {
-                                        onUnblockSlot(state.selectedDate, slot)
-                                    } else {
-                                        onBlockSlot(state.selectedDate, slot)
-                                    }
+                                    mapsUrlInput = ""
+                                    onUpdateSalonMapsUrl("")
+                                    Toast.makeText(context, "تم مسح رابط الخريطة (سيتم إخفاء زر الخريطة من البطاقات)", Toast.LENGTH_SHORT).show()
                                 },
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (isBlocked) Color(0xFF10B981) else Color(0xFFDC2626)
-                                ),
-                                shape = RoundedCornerShape(8.dp),
-                                modifier = Modifier.fillMaxWidth().height(32.dp)
-                            ) {
-                                Text(
-                                    text = if (isBlocked) "تفعيل الوقت" else "تعطيل الوقت",
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
+                                modifier = Modifier.weight(1f),
+                                colors = ButtonDefaults.outlinedButtonColors(
+                                    contentColor = MaterialTheme.colorScheme.error
                                 )
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("إلغاء وإخفاء")
                             }
                         }
                     }
                 }
             }
+
+            // ==========================================
+            // بطاقة: مواعيد وساعات العمل الثابتة
+            // ==========================================
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Schedule,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.secondary
+                        )
+                        Text(
+                            text = "نظام وساعات الدوام",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text(
+                        text = "• الصالون: محل صلاح العبدالله للحلاقة (حلاق فردي)\n" +
+                                "• أوقات العمل: من الساعة 10:00 صباحاً حتى 10:00 مساءً\n" +
+                                "• مدة الموعد: 30 دقيقة لكل حجز (إجمالي 24 فترة يومياً)\n" +
+                                "• آخر موعد يبدأ عند الساعة 09:30 مساءً",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // ==========================================
+            // بطاقة: إغلاق وفتح الصالون لليوم الحالي
+            // ==========================================
+            ElevatedCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.elevatedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (isTodayClosed) Icons.Default.Lock else Icons.Default.LockOpen,
+                            contentDescription = null,
+                            tint = if (isTodayClosed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = "حالة دوام اليوم ($todayDate)",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+
+                    Text(
+                        text = if (isTodayClosed) {
+                            "الصالون مغلق اليوم بالكامل أمام الحجوزات الجديدة."
+                        } else {
+                            "الصالون متاح لاستقبال الحجوزات لهذا اليوم وفق المواعيد الشاغرة."
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = if (isTodayClosed) "فتح حجوزات اليوم" else "إغلاق حجوزات اليوم بالكامل",
+                            style = MaterialTheme.typography.bodyLarge,
+                            fontWeight = FontWeight.SemiBold
+                        )
+
+                        Switch(
+                            checked = isTodayClosed,
+                            onCheckedChange = { willClose ->
+                                onToggleDayClosure(todayDate, willClose)
+                                val msg = if (willClose) "تم إغلاق دوام اليوم" else "تم فتح دوام اليوم"
+                                Toast.makeText(context, msg, Toast.LENGTH_SHORT).show()
+                            }
+                        )
+                    }
+                }
+            }
+
+            // ==========================================
+            // بطاقة: تسجيل الخروج
+            // ==========================================
+            OutlinedCard(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.outlinedCardColors(
+                    containerColor = MaterialTheme.colorScheme.surface
+                )
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "تسجيل الخروج",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.error
+                        )
+                        Text(
+                            text = "الخروج من حساب صاحب الصالون",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+
+                    Button(
+                        onClick = { showLogoutDialog = true },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = MaterialTheme.colorScheme.error
+                        )
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.ExitToApp,
+                            contentDescription = null
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text("خروج")
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
+    }
+
+    if (showLogoutDialog) {
+        AlertDialog(
+            onDismissRequest = { showLogoutDialog = false },
+            title = { Text("تأكيد تسجيل الخروج") },
+            text = { Text("هل أنت متأكد من رغبتك في تسجيل الخروج من لوحة تحكم الصالون؟") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showLogoutDialog = false
+                        onLogout()
+                    }
+                ) {
+                    Text("نعم، خروج", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showLogoutDialog = false }) {
+                    Text("إلغاء")
+                }
+            }
+        )
     }
 }

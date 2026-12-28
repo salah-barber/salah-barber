@@ -1,5 +1,6 @@
 package com.barber.salon
 
+import android.Manifest
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,102 +11,161 @@ import android.os.Bundle
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CalendarToday
-import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.Badge
-import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import androidx.lifecycle.viewmodel.compose.viewModel
-import androidx.navigation.compose.NavHost
-import androidx.navigation.compose.composable
-import androidx.navigation.compose.currentBackStackEntryAsState
-import androidx.navigation.compose.rememberNavController
+import androidx.navigation.NavType
+import androidx.navigation.compose.*
+import androidx.navigation.navArgument
 import com.barber.salon.domain.model.Appointment
+import com.barber.salon.presentation.auth.LoginActivity
 import com.barber.salon.presentation.booking.BookingViewModel
-import com.barber.salon.presentation.owner.pending.PendingRequestsScreen
+import com.barber.salon.presentation.navigation.Screen
+import com.barber.salon.presentation.owner.agenda.DayAgendaScreen
+import com.barber.salon.presentation.owner.detail.AppointmentDetailScreen
+import com.barber.salon.presentation.owner.requests.PendingRequestsScreen
 import com.barber.salon.presentation.owner.settings.SettingsScreen
-import com.barber.salon.presentation.owner.today.TodayScheduleScreen
+import com.barber.salon.service.BookingForegroundService
+import com.barber.salon.ui.theme.BarberSalonTheme
+import com.google.firebase.auth.FirebaseAuth
+
+private const val BOOKING_WEBSITE_URL = "https://salah-barber.github.io/salah-barber/"
 
 class MainActivity : ComponentActivity() {
+
+    private val viewModel: BookingViewModel by viewModels()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // 1. طلب إذن الإشعارات (لأندرويد 13 فما فوق)
+        // التحقق من صلاحية الإشعارات على نظام Android 13 وما بعده
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            if (ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
-                != PackageManager.PERMISSION_GRANTED) {
-                requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 100)
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 101)
             }
         }
 
-        // 2. تشغيل خدمة الاستماع للحجوزات في الخلفية مع صوت واهتزاز
+        // تشغيل خدمة الاستماع للتنبيهات الفورية في الخلفية
+        startBookingService()
+
+        setContent {
+            BarberSalonTheme {
+                MainContent(
+                    viewModel = viewModel,
+                    onShareWebsite = { shareBookingWebsite() },
+                    onSendWhatsApp = { phone, message -> openWhatsApp(phone, message) },
+                    onLogout = { performLogout() }
+                )
+            }
+        }
+    }
+
+    private fun startBookingService() {
         val serviceIntent = Intent(this, BookingForegroundService::class.java)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(serviceIntent)
+            ContextCompat.startForegroundService(this, serviceIntent)
         } else {
             startService(serviceIntent)
         }
+    }
 
-        setContent {
-            Surface(
-                modifier = Modifier.fillMaxSize(),
-                color = Color(0xFF0F172A)
-            ) {
-                SalonMainApp()
-            }
+    private fun shareBookingWebsite() {
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(
+                Intent.EXTRA_SUBJECT,
+                "رابط حجز موعد - محل صلاح العبدالله للحلاقة"
+            )
+            putExtra(
+                Intent.EXTRA_TEXT,
+                "مرحباً بك! يمكنك حجز موعدك مباشرة لدى محل صلاح العبدالله للحلاقة عبر الرابط التالي:\n$BOOKING_WEBSITE_URL"
+            )
         }
+        startActivity(Intent.createChooser(shareIntent, "مشاركة رابط موقع الحجز"))
+    }
+
+    private fun openWhatsApp(phone: String, message: String) {
+        try {
+            val cleanPhone = phone.replace("+", "").replace(" ", "").replace("-", "").trim()
+            val encodedMessage = Uri.encode(message)
+            val url = "https://wa.me/$cleanPhone?text=$encodedMessage"
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
+            startActivity(intent)
+        } catch (e: Exception) {
+            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_TEXT, message)
+            }
+            startActivity(Intent.createChooser(shareIntent, "إرسال رسالة التأكيد"))
+        }
+    }
+
+    private fun performLogout() {
+        FirebaseAuth.getInstance().signOut()
+        val intent = Intent(this, LoginActivity::class.java)
+        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+        startActivity(intent)
+        finish()
     }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
-    val uiState by viewModel.uiState.collectAsState()
+fun MainContent(
+    viewModel: BookingViewModel,
+    onShareWebsite: () -> Unit,
+    onSendWhatsApp: (String, String) -> Unit,
+    onLogout: () -> Unit
+) {
+    val state by viewModel.uiState.collectAsState()
     val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentDestination = navBackStackEntry?.destination?.route
     val context = LocalContext.current
 
-    // تشغيل تنبيه صوتي واهتزاز عند وصول حجز جديد أثناء فتح التطبيق
+    // تشغيل الصوت والاهتزاز الفوري داخل التطبيق عند وصول حجز معلق جديد
     var previousPendingCount by remember { mutableIntStateOf(-1) }
-    val currentPendingCount = uiState.pendingRequests.size
+    LaunchedEffect(state.pendingRequests.size) {
+        val currentCount = state.pendingRequests.size
+        if (previousPendingCount >= 0 && currentCount > previousPendingCount) {
+            try {
+                val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+                val ringtone = RingtoneManager.getRingtone(context, notificationUri)
+                ringtone?.play()
 
-    LaunchedEffect(currentPendingCount) {
-        if (previousPendingCount >= 0 && currentPendingCount > previousPendingCount) {
-            playAlertSoundAndVibrate(context)
+                val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
+                    vibratorManager.defaultVibrator
+                } else {
+                    @Suppress("DEPRECATION")
+                    context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                }
+
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    vibrator.vibrate(500)
+                }
+            } catch (e: Exception) {
+                e.printStackTrace()
+            }
         }
-        previousPendingCount = currentPendingCount
+        previousPendingCount = currentCount
     }
-
-    val navBackStackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = navBackStackEntry?.destination?.route ?: "pending"
 
     Scaffold(
         topBar = {
@@ -113,182 +173,159 @@ fun SalonMainApp(viewModel: BookingViewModel = viewModel()) {
                 title = {
                     Text(
                         text = "محل صلاح العبدالله للحلاقة",
-                        color = Color.White,
                         fontWeight = FontWeight.Bold
                     )
                 },
                 actions = {
-                    // زر مشاركة رابط موقع الحجز في الشريط العلوي دائماً
-                    IconButton(onClick = { shareBookingWebsite(context) }) {
+                    IconButton(
+                        onClick = onShareWebsite
+                    ) {
                         Icon(
                             imageVector = Icons.Default.Share,
-                            contentDescription = "مشاركة رابط حجز الصالون",
-                            tint = Color(0xFFF59E0B)
+                            contentDescription = "مشاركة رابط موقع الحجز",
+                            tint = MaterialTheme.colorScheme.primary
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = Color(0xFF1E293B)
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
                 )
             )
         },
         bottomBar = {
-            NavigationBar(
-                containerColor = Color(0xFF1E293B)
-            ) {
+            NavigationBar {
                 NavigationBarItem(
-                    selected = currentRoute == "pending",
-                    onClick = { navController.navigate("pending") },
+                    selected = currentDestination == Screen.PendingRequests.route,
+                    onClick = {
+                        if (currentDestination != Screen.PendingRequests.route) {
+                            navController.navigate(Screen.PendingRequests.route) {
+                                popUpTo(Screen.PendingRequests.route) { inclusive = true }
+                            }
+                        }
+                    },
                     icon = {
-                        BadgedBox(
-                            badge = {
-                                if (uiState.pendingRequests.isNotEmpty()) {
-                                    Badge(
-                                        containerColor = Color(0xFFF59E0B),
-                                        contentColor = Color(0xFF0F172A)
-                                    ) {
-                                        Text(
-                                            text = "${uiState.pendingRequests.size}",
-                                            fontWeight = FontWeight.Bold
-                                        )
+                        val count = state.pendingRequests.size
+                        if (count > 0) {
+                            BadgedBox(
+                                badge = {
+                                    Badge {
+                                        Text(text = count.toString())
                                     }
                                 }
+                            ) {
+                                Icon(Icons.Default.Notifications, contentDescription = "الطلبات")
                             }
-                        ) {
+                        } else {
                             Icon(Icons.Default.Notifications, contentDescription = "الطلبات")
                         }
                     },
-                    label = { Text("الطلبات") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFFF59E0B),
-                        selectedTextColor = Color(0xFFF59E0B),
-                        unselectedIconColor = Color(0xFF94A3B8),
-                        unselectedTextColor = Color(0xFF94A3B8),
-                        indicatorColor = Color(0xFF334155)
-                    )
+                    label = { Text("الطلبات") }
                 )
 
                 NavigationBarItem(
-                    selected = currentRoute == "schedule",
-                    onClick = { navController.navigate("schedule") },
-                    icon = { Icon(Icons.Default.CalendarToday, contentDescription = "جدول اليوم") },
-                    label = { Text("جدول اليوم") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFFF59E0B),
-                        selectedTextColor = Color(0xFFF59E0B),
-                        unselectedIconColor = Color(0xFF94A3B8),
-                        unselectedTextColor = Color(0xFF94A3B8),
-                        indicatorColor = Color(0xFF334155)
-                    )
+                    selected = currentDestination == Screen.DayAgenda.route,
+                    onClick = {
+                        if (currentDestination != Screen.DayAgenda.route) {
+                            navController.navigate(Screen.DayAgenda.route) {
+                                popUpTo(Screen.PendingRequests.route)
+                            }
+                        }
+                    },
+                    icon = {
+                        Icon(Icons.Default.DateRange, contentDescription = "الأجندة")
+                    },
+                    label = { Text("الأجندة") }
                 )
 
                 NavigationBarItem(
-                    selected = currentRoute == "settings",
-                    onClick = { navController.navigate("settings") },
-                    icon = { Icon(Icons.Default.Settings, contentDescription = "الإعدادات") },
-                    label = { Text("الإعدادات") },
-                    colors = NavigationBarItemDefaults.colors(
-                        selectedIconColor = Color(0xFFF59E0B),
-                        selectedTextColor = Color(0xFFF59E0B),
-                        unselectedIconColor = Color(0xFF94A3B8),
-                        unselectedTextColor = Color(0xFF94A3B8),
-                        indicatorColor = Color(0xFF334155)
-                    )
+                    selected = currentDestination == Screen.Settings.route,
+                    onClick = {
+                        if (currentDestination != Screen.Settings.route) {
+                            navController.navigate(Screen.Settings.route) {
+                                popUpTo(Screen.PendingRequests.route)
+                            }
+                        }
+                    },
+                    icon = {
+                        Icon(Icons.Default.Settings, contentDescription = "الإعدادات")
+                    },
+                    label = { Text("الإعدادات") }
                 )
             }
         }
-    ) { paddingValues ->
+    ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = "pending",
-            modifier = Modifier.padding(paddingValues)
+            startDestination = Screen.PendingRequests.route,
+            modifier = Modifier.padding(innerPadding)
         ) {
-            composable("pending") {
+            composable(Screen.PendingRequests.route) {
                 PendingRequestsScreen(
-                    state = uiState,
-                    onAppointmentClick = { },
+                    state = state,
                     onConfirmAppointment = { appointment ->
-                        viewModel.acceptAppointment(appointment)
-                        sendWhatsAppConfirmation(context, appointment)
+                        viewModel.confirmAppointment(appointment.id)
+                        val confirmMessage = "أهلاً بك أخي ${appointment.clientName}، تم تأكيد حجزك في محل صلاح العبدالله للحلاقة ليوم ${appointment.date} الساعة ${appointment.timeSlot}. بانتظار تشريفك لنا!"
+                        onSendWhatsApp(appointment.clientPhone, confirmMessage)
                     },
                     onRejectAppointment = { appointment ->
-                        viewModel.rejectAppointment(appointment)
+                        viewModel.rejectAppointment(appointment.id)
+                        Toast.makeText(context, "تم رفض الطلب وإعادة إتاحة الموعد للزبائن", Toast.LENGTH_SHORT).show()
                     },
-                    onClearMessages = { viewModel.clearMessages() }
+                    onAppointmentClick = { appointmentId ->
+                        navController.navigate("detail/$appointmentId")
+                    },
+                    onSendWhatsApp = onSendWhatsApp,
+                    onShareWebsite = onShareWebsite
                 )
             }
 
-            composable("schedule") {
-                TodayScheduleScreen(
-                    state = uiState,
-                    onDateSelected = { date -> viewModel.setSelectedDate(date) },
-                    onCancelAppointment = { appointment -> viewModel.cancelAppointment(appointment) }
+            composable(Screen.DayAgenda.route) {
+                DayAgendaScreen(
+                    state = state,
+                    onDateSelected = { date ->
+                        viewModel.selectDate(date)
+                    },
+                    onAppointmentClick = { appointmentId ->
+                        navController.navigate("detail/$appointmentId")
+                    },
+                    onBlockSlot = { date, timeSlot ->
+                        viewModel.blockSlot(date, timeSlot)
+                    },
+                    onUnblockSlot = { date, timeSlot ->
+                        viewModel.unblockSlot(date, timeSlot)
+                    },
+                    onCancelAppointment = { appointment ->
+                        viewModel.cancelAppointment(appointment.id)
+                    }
                 )
             }
 
-            composable("settings") {
+            composable(Screen.Settings.route) {
                 SettingsScreen(
-                    state = uiState,
-                    onSelectDate = { date -> viewModel.setSelectedDate(date) },
-                    onToggleDayClosure = { date -> viewModel.toggleDayClosure(date) },
-                    onBlockSlot = { date, slot -> viewModel.blockSlot(date, slot) },
-                    onUnblockSlot = { date, slot -> viewModel.unblockSlot(date, slot) },
-                    onClearMessages = { viewModel.clearMessages() }
+                    state = state,
+                    onToggleDayClosure = { date, isClosed ->
+                        viewModel.toggleDayClosure(date, isClosed)
+                    },
+                    onUpdateSalonMapsUrl = { url ->
+                        viewModel.setSalonMapsUrl(url)
+                    },
+                    onShareWebsite = onShareWebsite,
+                    onLogout = onLogout
+                )
+            }
+
+            composable(
+                route = "detail/{appointmentId}",
+                arguments = listOf(navArgument("appointmentId") { type = NavType.StringType })
+            ) { backStackEntry ->
+                val appointmentId = backStackEntry.arguments?.getString("appointmentId") ?: ""
+                AppointmentDetailScreen(
+                    appointmentId = appointmentId,
+                    viewModel = viewModel,
+                    onNavigateBack = { navController.popBackStack() },
+                    onSendWhatsApp = onSendWhatsApp
                 )
             }
         }
     }
-}
-
-private fun playAlertSoundAndVibrate(context: Context) {
-    try {
-        val notificationUri = RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
-        val ringtone = RingtoneManager.getRingtone(context, notificationUri)
-        ringtone?.play()
-
-        val vibrator = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            val vibratorManager = context.getSystemService(Context.VIBRATOR_MANAGER_SERVICE) as VibratorManager
-            vibratorManager.defaultVibrator
-        } else {
-            @Suppress("DEPRECATION")
-            context.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
-        }
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            vibrator.vibrate(VibrationEffect.createOneShot(500, VibrationEffect.DEFAULT_AMPLITUDE))
-        } else {
-            @Suppress("DEPRECATION")
-            vibrator.vibrate(500)
-        }
-    } catch (e: Exception) {
-        // تجاهل أي استثناء
-    }
-}
-
-private fun sendWhatsAppConfirmation(context: Context, appointment: Appointment) {
-    val cleanPhone = appointment.clientPhone.replace("+", "").replace(" ", "").replace("-", "").trim()
-    val message = "مرحباً بك أخي ${appointment.clientName}، تم تأكيد موعدك في محل صلاح العبدالله للحلاقة يوم ${appointment.date} الساعة ${appointment.timeSlot}. أهلاً وسهلاً بك!"
-    val encodedMsg = Uri.encode(message)
-    val url = "https://wa.me/$cleanPhone?text=$encodedMsg"
-
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url))
-    try {
-        context.startActivity(intent)
-    } catch (e: Exception) {
-        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-            type = "text/plain"
-            putExtra(Intent.EXTRA_TEXT, message)
-        }
-        context.startActivity(Intent.createChooser(shareIntent, "تأكيد الموعد عبر"))
-    }
-}
-
-// دالة مشاركة رابط موقع الحجز الإلكتروني للزبائن
-fun shareBookingWebsite(context: Context) {
-    val shareText = "احجز موعدك الآن في محل صلاح العبدالله للحلاقة بكل سهولة وبدون انتظار عبر الرابط التالي:\nhttps://salah-barber.github.io/salah-barber/"
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, shareText)
-    }
-    context.startActivity(Intent.createChooser(intent, "مشاركة رابط الحجز عبر"))
 }

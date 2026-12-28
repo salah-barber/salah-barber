@@ -10,6 +10,7 @@ data class BookingUiState(
     val appointments: List<Appointment> = emptyList(),
     val selectedDate: String = SimpleDateFormat("yyyy-MM-dd", Locale.ENGLISH).format(Date()),
     val closedDays: Set<String> = emptySet(),
+    val salonMapsUrl: String = "",
     val isLoading: Boolean = false,
     val userMessage: String? = null,
     val errorMessage: String? = null

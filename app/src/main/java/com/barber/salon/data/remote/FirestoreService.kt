@@ -1,7 +1,9 @@
 package com.barber.salon.data.remote
 
+import android.util.Log
 import com.barber.salon.domain.model.Appointment
 import com.barber.salon.domain.model.AppointmentStatus
+import com.google.firebase.Timestamp
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.firestore.SetOptions
@@ -17,40 +19,60 @@ class FirestoreService(
         return db.collection("appointments")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
+                    Log.e("FirestoreService", "Error listening to appointments: ${error.message}", error)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {
                     val list = snapshot.documents.mapNotNull { doc ->
                         try {
                             val id = doc.id
-                            val clientName = doc.getString("clientName") ?: ""
-                            val clientPhone = doc.getString("clientPhone") ?: ""
-                            val date = doc.getString("date") ?: ""
-                            val timeSlot = doc.getString("timeSlot") ?: ""
-                            val statusStr = doc.getString("status") ?: "PENDING"
+                            val clientName = doc.get("clientName")?.toString()?.trim() ?: ""
+                            val clientPhone = doc.get("clientPhone")?.toString()?.trim() ?: ""
+                            val date = doc.get("date")?.toString()?.trim() ?: ""
+                            val timeSlot = doc.get("timeSlot")?.toString()?.trim() ?: ""
+                            val statusRaw = doc.get("status")?.toString()?.trim() ?: "PENDING"
                             val status = try {
-                                AppointmentStatus.valueOf(statusStr)
+                                AppointmentStatus.valueOf(statusRaw.uppercase())
                             } catch (e: Exception) {
                                 AppointmentStatus.PENDING
                             }
-                            val notes = doc.getString("notes")
-                            val createdAt = doc.getLong("createdAt") ?: System.currentTimeMillis()
+                            val notes = doc.get("notes")?.toString()?.trim()
 
-                            Appointment(
-                                id = id,
-                                clientName = clientName,
-                                clientPhone = clientPhone,
-                                date = date,
-                                timeSlot = timeSlot,
-                                status = status,
-                                notes = notes,
-                                createdAt = createdAt
-                            )
+                            // تحويل وقت الإنشاء بأمان سواء كان Timestamp أو Long أو Double أو String
+                            val createdAt: Long = when (val raw = doc.get("createdAt")) {
+                                is Timestamp -> raw.toDate().time
+                                is Long -> raw
+                                is Double -> raw.toLong()
+                                is Number -> raw.toLong()
+                                is String -> raw.toLongOrNull() ?: System.currentTimeMillis()
+                                else -> System.currentTimeMillis()
+                            }
+
+                            // التحقق من أن الطلب يحتوي على بيانات زبون صالحة
+                            if (clientName.isNotBlank() || clientPhone.isNotBlank()) {
+                                Appointment(
+                                    id = id,
+                                    clientName = if (clientName.isBlank()) "زبون" else clientName,
+                                    clientPhone = clientPhone,
+                                    date = date,
+                                    timeSlot = timeSlot,
+                                    status = status,
+                                    notes = notes,
+                                    createdAt = createdAt
+                                )
+                            } else {
+                                null
+                            }
                         } catch (e: Exception) {
+                            Log.e("FirestoreService", "Error parsing appointment ${doc.id}: ${e.message}", e)
                             null
                         }
                     }
-                    onUpdate(list)
+
+                    // ترتيب الطلبات المعلقة: الأحدث وصولاً يظهر أولاً
+                    val sortedList = list.sortedByDescending { it.createdAt }
+                    Log.d("FirestoreService", "Appointments loaded successfully: count = ${sortedList.size}")
+                    onUpdate(sortedList)
                 }
             }
     }
@@ -61,6 +83,7 @@ class FirestoreService(
         return db.collection("salon").document("closed_days")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
+                    Log.e("FirestoreService", "Error listening to closed days: ${error.message}", error)
                     return@addSnapshotListener
                 }
                 if (snapshot != null && snapshot.exists()) {
@@ -80,6 +103,7 @@ class FirestoreService(
             .whereEqualTo("status", "BLOCKED")
             .addSnapshotListener { snapshot, error ->
                 if (error != null) {
+                    Log.e("FirestoreService", "Error listening to blocked slots: ${error.message}", error)
                     return@addSnapshotListener
                 }
                 if (snapshot != null) {

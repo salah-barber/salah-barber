@@ -57,26 +57,34 @@ class BookingViewModel(
         selectDate(date)
     }
 
-    fun onDateSelected(date: String) {
-        selectDate(date)
-    }
-
     fun setSalonMapsUrl(url: String) {
         _uiState.update { it.copy(salonMapsUrl = url) }
     }
 
     fun acceptAppointment(appointment: Appointment) {
-        acceptAppointment(appointment.id)
+        viewModelScope.launch {
+            firestoreService.updateAppointmentStatus(
+                appointmentId = appointment.id,
+                status = AppointmentStatus.CONFIRMED,
+                date = appointment.date,
+                timeSlot = appointment.timeSlot
+            )
+        }
     }
 
     fun acceptAppointment(appointmentId: String) {
-        viewModelScope.launch {
-            firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CONFIRMED)
+        val appointment = _uiState.value.appointments.find { it.id == appointmentId }
+        if (appointment != null) {
+            acceptAppointment(appointment)
+        } else {
+            viewModelScope.launch {
+                firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CONFIRMED)
+            }
         }
     }
 
     fun confirmAppointment(appointment: Appointment) {
-        acceptAppointment(appointment.id)
+        acceptAppointment(appointment)
     }
 
     fun confirmAppointment(appointmentId: String) {
@@ -84,29 +92,47 @@ class BookingViewModel(
     }
 
     fun rejectAppointment(appointment: Appointment) {
-        rejectAppointment(appointment.id)
+        viewModelScope.launch {
+            firestoreService.updateAppointmentStatus(
+                appointmentId = appointment.id,
+                status = AppointmentStatus.REJECTED,
+                date = appointment.date,
+                timeSlot = appointment.timeSlot
+            )
+            firestoreService.freePublicSlot(appointment.date, appointment.timeSlot)
+        }
     }
 
     fun rejectAppointment(appointmentId: String) {
-        viewModelScope.launch {
-            val appointment = _uiState.value.appointments.find { it.id == appointmentId }
-            firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.REJECTED)
-            if (appointment != null) {
-                firestoreService.freePublicSlot(appointment.date, appointment.timeSlot)
+        val appointment = _uiState.value.appointments.find { it.id == appointmentId }
+        if (appointment != null) {
+            rejectAppointment(appointment)
+        } else {
+            viewModelScope.launch {
+                firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.REJECTED)
             }
         }
     }
 
     fun cancelAppointment(appointment: Appointment) {
-        cancelAppointment(appointment.id)
+        viewModelScope.launch {
+            firestoreService.updateAppointmentStatus(
+                appointmentId = appointment.id,
+                status = AppointmentStatus.CANCELLED,
+                date = appointment.date,
+                timeSlot = appointment.timeSlot
+            )
+            firestoreService.freePublicSlot(appointment.date, appointment.timeSlot)
+        }
     }
 
     fun cancelAppointment(appointmentId: String) {
-        viewModelScope.launch {
-            val appointment = _uiState.value.appointments.find { it.id == appointmentId }
-            firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CANCELLED)
-            if (appointment != null) {
-                firestoreService.freePublicSlot(appointment.date, appointment.timeSlot)
+        val appointment = _uiState.value.appointments.find { it.id == appointmentId }
+        if (appointment != null) {
+            cancelAppointment(appointment)
+        } else {
+            viewModelScope.launch {
+                firestoreService.updateAppointmentStatus(appointmentId, AppointmentStatus.CANCELLED)
             }
         }
     }

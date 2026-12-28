@@ -29,18 +29,22 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.barber.salon.domain.model.Appointment
-import com.barber.salon.presentation.auth.LoginActivity
 import com.barber.salon.presentation.booking.BookingViewModel
-import com.barber.salon.presentation.navigation.Screen
-import com.barber.salon.presentation.owner.agenda.DayAgendaScreen
+import com.barber.salon.presentation.owner.DayAgendaScreen
+import com.barber.salon.presentation.owner.PendingRequestsScreen
 import com.barber.salon.presentation.owner.detail.AppointmentDetailScreen
-import com.barber.salon.presentation.owner.requests.PendingRequestsScreen
 import com.barber.salon.presentation.owner.settings.SettingsScreen
-import com.barber.salon.service.BookingForegroundService
 import com.barber.salon.ui.theme.BarberSalonTheme
 import com.google.firebase.auth.FirebaseAuth
 
 private const val BOOKING_WEBSITE_URL = "https://salah-barber.github.io/salah-barber/"
+
+private object NavRoutes {
+    const val PENDING_REQUESTS = "pending_requests"
+    const val DAY_AGENDA = "day_agenda"
+    const val SETTINGS = "settings"
+    const val DETAIL = "detail/{appointmentId}"
+}
 
 class MainActivity : ComponentActivity() {
 
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // التحقق من صلاحية الإشعارات على نظام Android 13 وما بعده
+        // طلب صلاحية الإشعارات على Android 13 وما بعده
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
                 PackageManager.PERMISSION_GRANTED
@@ -58,7 +62,7 @@ class MainActivity : ComponentActivity() {
             }
         }
 
-        // تشغيل خدمة الاستماع للتنبيهات الفورية في الخلفية
+        // تشغيل خدمة التنبيهات الخلفية بأمان
         startBookingService()
 
         setContent {
@@ -74,11 +78,24 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun startBookingService() {
-        val serviceIntent = Intent(this, BookingForegroundService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            ContextCompat.startForegroundService(this, serviceIntent)
-        } else {
-            startService(serviceIntent)
+        try {
+            val serviceClass = try {
+                Class.forName("com.barber.salon.service.BookingForegroundService")
+            } catch (e: Exception) {
+                try {
+                    Class.forName("com.barber.salon.services.BookingForegroundService")
+                } catch (e2: Exception) {
+                    Class.forName("com.barber.salon.BookingForegroundService")
+                }
+            }
+            val serviceIntent = Intent(this, serviceClass)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                ContextCompat.startForegroundService(this, serviceIntent)
+            } else {
+                startService(serviceIntent)
+            }
+        } catch (e: Exception) {
+            e.printStackTrace()
         }
     }
 
@@ -115,9 +132,11 @@ class MainActivity : ComponentActivity() {
 
     private fun performLogout() {
         FirebaseAuth.getInstance().signOut()
-        val intent = Intent(this, LoginActivity::class.java)
-        intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
-        startActivity(intent)
+        val launchIntent = packageManager.getLaunchIntentForPackage(packageName)
+        if (launchIntent != null) {
+            launchIntent.flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            startActivity(launchIntent)
+        }
         finish()
     }
 }
@@ -136,7 +155,7 @@ fun MainContent(
     val currentDestination = navBackStackEntry?.destination?.route
     val context = LocalContext.current
 
-    // تشغيل الصوت والاهتزاز الفوري داخل التطبيق عند وصول حجز معلق جديد
+    // تشغيل الصوت والاهتزاز الفوري عند وصول طلب حجز جديد
     var previousPendingCount by remember { mutableIntStateOf(-1) }
     LaunchedEffect(state.pendingRequests.size) {
         val currentCount = state.pendingRequests.size
@@ -195,11 +214,11 @@ fun MainContent(
         bottomBar = {
             NavigationBar {
                 NavigationBarItem(
-                    selected = currentDestination == Screen.PendingRequests.route,
+                    selected = currentDestination == NavRoutes.PENDING_REQUESTS,
                     onClick = {
-                        if (currentDestination != Screen.PendingRequests.route) {
-                            navController.navigate(Screen.PendingRequests.route) {
-                                popUpTo(Screen.PendingRequests.route) { inclusive = true }
+                        if (currentDestination != NavRoutes.PENDING_REQUESTS) {
+                            navController.navigate(NavRoutes.PENDING_REQUESTS) {
+                                popUpTo(NavRoutes.PENDING_REQUESTS) { inclusive = true }
                             }
                         }
                     },
@@ -223,11 +242,11 @@ fun MainContent(
                 )
 
                 NavigationBarItem(
-                    selected = currentDestination == Screen.DayAgenda.route,
+                    selected = currentDestination == NavRoutes.DAY_AGENDA,
                     onClick = {
-                        if (currentDestination != Screen.DayAgenda.route) {
-                            navController.navigate(Screen.DayAgenda.route) {
-                                popUpTo(Screen.PendingRequests.route)
+                        if (currentDestination != NavRoutes.DAY_AGENDA) {
+                            navController.navigate(NavRoutes.DAY_AGENDA) {
+                                popUpTo(NavRoutes.PENDING_REQUESTS)
                             }
                         }
                     },
@@ -238,11 +257,11 @@ fun MainContent(
                 )
 
                 NavigationBarItem(
-                    selected = currentDestination == Screen.Settings.route,
+                    selected = currentDestination == NavRoutes.SETTINGS,
                     onClick = {
-                        if (currentDestination != Screen.Settings.route) {
-                            navController.navigate(Screen.Settings.route) {
-                                popUpTo(Screen.PendingRequests.route)
+                        if (currentDestination != NavRoutes.SETTINGS) {
+                            navController.navigate(NavRoutes.SETTINGS) {
+                                popUpTo(NavRoutes.PENDING_REQUESTS)
                             }
                         }
                     },
@@ -256,22 +275,22 @@ fun MainContent(
     ) { innerPadding ->
         NavHost(
             navController = navController,
-            startDestination = Screen.PendingRequests.route,
+            startDestination = NavRoutes.PENDING_REQUESTS,
             modifier = Modifier.padding(innerPadding)
         ) {
-            composable(Screen.PendingRequests.route) {
+            composable(NavRoutes.PENDING_REQUESTS) {
                 PendingRequestsScreen(
                     state = state,
-                    onConfirmAppointment = { appointment ->
+                    onConfirmAppointment = { appointment: Appointment ->
                         viewModel.confirmAppointment(appointment.id)
                         val confirmMessage = "أهلاً بك أخي ${appointment.clientName}، تم تأكيد حجزك في محل صلاح العبدالله للحلاقة ليوم ${appointment.date} الساعة ${appointment.timeSlot}. بانتظار تشريفك لنا!"
                         onSendWhatsApp(appointment.clientPhone, confirmMessage)
                     },
-                    onRejectAppointment = { appointment ->
+                    onRejectAppointment = { appointment: Appointment ->
                         viewModel.rejectAppointment(appointment.id)
                         Toast.makeText(context, "تم رفض الطلب وإعادة إتاحة الموعد للزبائن", Toast.LENGTH_SHORT).show()
                     },
-                    onAppointmentClick = { appointmentId ->
+                    onAppointmentClick = { appointmentId: String ->
                         navController.navigate("detail/$appointmentId")
                     },
                     onSendWhatsApp = onSendWhatsApp,
@@ -279,34 +298,34 @@ fun MainContent(
                 )
             }
 
-            composable(Screen.DayAgenda.route) {
+            composable(NavRoutes.DAY_AGENDA) {
                 DayAgendaScreen(
                     state = state,
-                    onDateSelected = { date ->
+                    onDateSelected = { date: String ->
                         viewModel.selectDate(date)
                     },
-                    onAppointmentClick = { appointmentId ->
+                    onAppointmentClick = { appointmentId: String ->
                         navController.navigate("detail/$appointmentId")
                     },
-                    onBlockSlot = { date, timeSlot ->
+                    onBlockSlot = { date: String, timeSlot: String ->
                         viewModel.blockSlot(date, timeSlot)
                     },
-                    onUnblockSlot = { date, timeSlot ->
+                    onUnblockSlot = { date: String, timeSlot: String ->
                         viewModel.unblockSlot(date, timeSlot)
                     },
-                    onCancelAppointment = { appointment ->
+                    onCancelAppointment = { appointment: Appointment ->
                         viewModel.cancelAppointment(appointment.id)
                     }
                 )
             }
 
-            composable(Screen.Settings.route) {
+            composable(NavRoutes.SETTINGS) {
                 SettingsScreen(
                     state = state,
-                    onToggleDayClosure = { date, isClosed ->
-                        viewModel.toggleDayClosure(date, isClosed)
+                    onToggleDayClosure = { date: String, _ ->
+                        viewModel.toggleDayClosure(date)
                     },
-                    onUpdateSalonMapsUrl = { url ->
+                    onUpdateSalonMapsUrl = { url: String ->
                         viewModel.setSalonMapsUrl(url)
                     },
                     onShareWebsite = onShareWebsite,
@@ -315,16 +334,36 @@ fun MainContent(
             }
 
             composable(
-                route = "detail/{appointmentId}",
+                route = NavRoutes.DETAIL,
                 arguments = listOf(navArgument("appointmentId") { type = NavType.StringType })
             ) { backStackEntry ->
                 val appointmentId = backStackEntry.arguments?.getString("appointmentId") ?: ""
-                AppointmentDetailScreen(
-                    appointmentId = appointmentId,
-                    viewModel = viewModel,
-                    onNavigateBack = { navController.popBackStack() },
-                    onSendWhatsApp = onSendWhatsApp
-                )
+                val appointment = state.appointments.find { it.id == appointmentId }
+
+                if (appointment != null) {
+                    AppointmentDetailScreen(
+                        appointment = appointment,
+                        onBackClick = { navController.popBackStack() },
+                        onConfirmClick = {
+                            viewModel.confirmAppointment(appointment.id)
+                            val confirmMessage = "أهلاً بك أخي ${appointment.clientName}، تم تأكيد حجزك في محل صلاح العبدالله للحلاقة ليوم ${appointment.date} الساعة ${appointment.timeSlot}. بانتظار تشريفك لنا!"
+                            onSendWhatsApp(appointment.clientPhone, confirmMessage)
+                            navController.popBackStack()
+                        },
+                        onRejectClick = {
+                            viewModel.rejectAppointment(appointment.id)
+                            navController.popBackStack()
+                        },
+                        onCancelClick = {
+                            viewModel.cancelAppointment(appointment.id)
+                            navController.popBackStack()
+                        }
+                    )
+                } else {
+                    LaunchedEffect(appointmentId) {
+                        navController.popBackStack()
+                    }
+                }
             }
         }
     }

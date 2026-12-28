@@ -21,7 +21,6 @@ class BookingViewModel(
 
     private var listenerRegistration: ListenerRegistration? = null
 
-    // أوقات عمل محل صلاح العبدالله الرسمية (24 موعداً)
     val allSlots = listOf(
         "10:00", "10:30", "11:00", "11:30",
         "12:00", "12:30", "13:00", "13:30",
@@ -65,6 +64,10 @@ class BookingViewModel(
 
     fun setSelectedDate(date: String) {
         _uiState.update { it.copy(selectedDate = date) }
+    }
+
+    fun setSalonMapsUrl(url: String) {
+        _uiState.update { it.copy(salonMapsUrl = url) }
     }
 
     fun acceptAppointment(appointment: Appointment) {

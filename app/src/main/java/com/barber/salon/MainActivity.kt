@@ -29,11 +29,11 @@ import androidx.navigation.NavType
 import androidx.navigation.compose.*
 import androidx.navigation.navArgument
 import com.barber.salon.domain.model.Appointment
+import com.barber.salon.presentation.agenda.DayAgendaScreen
 import com.barber.salon.presentation.booking.BookingViewModel
-import com.barber.salon.presentation.owner.DayAgendaScreen
-import com.barber.salon.presentation.owner.PendingRequestsScreen
 import com.barber.salon.presentation.owner.detail.AppointmentDetailScreen
 import com.barber.salon.presentation.owner.settings.SettingsScreen
+import com.barber.salon.presentation.requests.PendingRequestsScreen
 import com.barber.salon.ui.theme.BarberSalonTheme
 import com.google.firebase.auth.FirebaseAuth
 
@@ -282,12 +282,12 @@ fun MainContent(
                 PendingRequestsScreen(
                     state = state,
                     onConfirmAppointment = { appointment: Appointment ->
-                        viewModel.confirmAppointment(appointment.id)
+                        viewModel.acceptAppointment(appointment)
                         val confirmMessage = "أهلاً بك أخي ${appointment.clientName}، تم تأكيد حجزك في محل صلاح العبدالله للحلاقة ليوم ${appointment.date} الساعة ${appointment.timeSlot}. بانتظار تشريفك لنا!"
                         onSendWhatsApp(appointment.clientPhone, confirmMessage)
                     },
                     onRejectAppointment = { appointment: Appointment ->
-                        viewModel.rejectAppointment(appointment.id)
+                        viewModel.rejectAppointment(appointment)
                         Toast.makeText(context, "تم رفض الطلب وإعادة إتاحة الموعد للزبائن", Toast.LENGTH_SHORT).show()
                     },
                     onAppointmentClick = { appointmentId: String ->
@@ -314,7 +314,7 @@ fun MainContent(
                         viewModel.unblockSlot(date, timeSlot)
                     },
                     onCancelAppointment = { appointment: Appointment ->
-                        viewModel.cancelAppointment(appointment.id)
+                        viewModel.cancelAppointment(appointment)
                     }
                 )
             }
@@ -345,17 +345,17 @@ fun MainContent(
                         appointment = appointment,
                         onBackClick = { navController.popBackStack() },
                         onConfirmClick = {
-                            viewModel.confirmAppointment(appointment.id)
+                            viewModel.acceptAppointment(appointment)
                             val confirmMessage = "أهلاً بك أخي ${appointment.clientName}، تم تأكيد حجزك في محل صلاح العبدالله للحلاقة ليوم ${appointment.date} الساعة ${appointment.timeSlot}. بانتظار تشريفك لنا!"
                             onSendWhatsApp(appointment.clientPhone, confirmMessage)
                             navController.popBackStack()
                         },
                         onRejectClick = {
-                            viewModel.rejectAppointment(appointment.id)
+                            viewModel.rejectAppointment(appointment)
                             navController.popBackStack()
                         },
                         onCancelClick = {
-                            viewModel.cancelAppointment(appointment.id)
+                            viewModel.cancelAppointment(appointment)
                             navController.popBackStack()
                         }
                     )
